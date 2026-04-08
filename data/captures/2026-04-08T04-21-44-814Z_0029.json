@@ -1,0 +1,133 @@
+{
+  "id": "2026-04-08T04-21-44-814Z_0029",
+  "timestamp": "2026-04-08T04:22:50.296Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "198",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 198,
+    "model": "claude-opus-4-6",
+    "stream": false,
+    "message_count": 1,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 66,
+        "content_preview": "Design a lock-free queue in C. Explain the algorithm step by step.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Design a lock-free queue in C. Explain the algorithm step by step."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "Origin,Content-Type,Accept,User-Agent,Cookie,Authorization,X-Auth-Token,X-Requested-With",
+      "access-control-allow-methods": "GET,PUT,POST,DELETE,PATCH,HEAD,CONNECT,OPTIONS,TRACE",
+      "access-control-allow-origin": "*",
+      "access-control-max-age": "3628800",
+      "cache-control": "no-cache",
+      "content-length": "16382",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 04:22:49 GMT",
+      "server": "nginx",
+      "trace-id": "bcd7bfa3e546a418aa7e6d0b0f27c8bf",
+      "vary": "Accept-Encoding",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408042145179150574YB5TsXjK",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 13200,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 4096,
+        "total_tokens": 4120,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_3ac766ce-e701-4c7d-a6bb-61774f62af53",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775622169,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "# Lock-Free Queue in C\n\n## Overview\n\nI'll implement the **Michael & Scott lock-free queue** (1996), which is the foundational algorithm used in Java's `ConcurrentLinkedQueue` and many other production systems.\n\nThe key idea: use **Compare-And-Swap (CAS)** atomic operations instead of mutexes, so threads never block—they either succeed or retry.\n\n---\n\n## Step-by-Step Algorithm Explanation\n\n### Data Structure\n\n```\nQueue = { Head → [Sentinel] → [Node1] → [Node2] → ... → [NodeN] ← Tail }\n```\n\n- A **sentinel (dummy) node** separates head from tail, avoiding edge cases when the queue is empty.\n- `Head` always points to the sentinel/dummy node (the node *before* the first real element).\n- `Tail` points to the last node (or *close to it*—it may lag behind).\n\n### Enqueue Algorithm\n\n```\n1. Create a new node with value, next = NULL\n2. Loop forever:\n   a. Read tail and tail->next\n   b. If tail is still the real tail (tail->next == NULL):\n      - CAS(tail->next, NULL → new_node)\n      - If CAS succeeds: try to advance Tail pointer, return\n      - If CAS fails: another thread beat us—retry\n   c. If tail is NOT the real tail (tail->next != NULL):\n      - Another thread inserted but hasn't updated Tail yet\n      - HELP it by advancing Tail to tail->next, then retry\n```\n\n**Key insight**: Enqueue is a **two-step process** (append node, then swing tail). Other threads can *help* complete a lagging step 2, ensuring progress.\n\n### Dequeue Algorithm\n\n```\n1. Loop forever:\n   a. Read head, tail, and head->next\n   b. If head == tail:\n      - If head->next == NULL → queue is empty, return EMPTY\n      - Else → Tail is lagging; help advance Tail, retry\n   c. If head != tail:\n      - Read value from head->next (the first real element)\n      - CAS(Head, head → head->next)\n      - If CAS succeeds: free old head, return value\n      - If CAS fails: another thread dequeued—retry\n```\n\n---\n\n## Complete Implementation\n\n```c\n#include <stdio.h>\n#include <stdlib.h>\n#include <stdatomic.h>\n#include <stdbool.h>\n#include <pthread.h>\n#include <assert.h>\n\n/* ──────────────────────────────────────────────\n *  Tagged pointer to solve the ABA problem\n * ────────────────────────────────────────────── */\n\n/*\n * ABA Problem: A thread reads pointer A, gets preempted, another thread\n * frees A, allocates a new node at the SAME address A. The first thread's\n * CAS succeeds incorrectly because the pointer looks unchanged.\n *\n * Solution: pair every pointer with a monotonically increasing \"tag\" (counter).\n * CAS compares BOTH pointer and tag atomically (128-bit CAS on 64-bit systems,\n * or 64-bit CAS on 32-bit). Even if the address is reused, the tag differs.\n */\n\ntypedef struct node node_t;\n\nstruct node {\n    int              value;\n    _Atomic(node_t*) next;   // atomic pointer to next node\n};\n\n/*\n * For a production implementation, you'd use a tagged pointer\n * (pointer + counter packed into a single atomic unit) or\n * hazard pointers to fully solve ABA. Below, we use a simplified\n * approach focused on clarity. See notes at the end for ABA mitigation.\n */\n\ntypedef struct {\n    _Atomic(node_t*) head;\n    _Atomic(node_t*) tail;\n} queue_t;\n\n\n/* ──────────────────────────────────────────────\n *  Node creation\n * ────────────────────────────────────────────── */\n\nstatic node_t* node_new(int value) {\n    node_t* n = aligned_alloc(64, sizeof(node_t));  // cache-line aligned\n    if (!n) {\n        perror(\"aligned_alloc\");\n        exit(EXIT_FAILURE);\n    }\n    n->value = value;\n    atomic_store_explicit(&n->next, NULL, memory_order_relaxed);\n    return n;\n}\n\n\n/* ──────────────────────────────────────────────\n *  Queue initialization\n * ────────────────────────────────────────────── */\n\nvoid queue_init(queue_t* q) {\n    // Create the sentinel (dummy) node\n    node_t* sentinel = node_new(0);   // value is irrelevant\n\n    // Both head and tail point to the sentinel\n    atomic_store(&q->head, sentinel);\n    atomic_store(&q->tail, sentinel);\n}\n\n\n/* ──────────────────────────────────────────────\n *  Enqueue (lock-free)\n *\n *  Guarantees: linearizable, wait-free helping\n * ────────────────────────────────────────────── */\n\nvoid queue_enqueue(queue_t* q, int value) {\n    node_t* new_node = node_new(value);\n\n    for (;;) {  // retry loop\n        // Step 1: Read the current tail\n        node_t* tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n\n        // Step 2: Read tail's next pointer\n        node_t* next = atomic_load_explicit(&tail->next, memory_order_acquire);\n\n        // Step 3: Verify tail is still the tail (consistency check)\n        if (tail != atomic_load_explicit(&q->tail, memory_order_acquire)) {\n            continue;  // tail changed under us, retry\n        }\n\n        if (next == NULL) {\n            // Step 4a: Tail IS the real last node\n            // Try to link new_node after tail\n            if (atomic_compare_exchange_weak_explicit(\n                    &tail->next,\n                    &next,            // expected: NULL\n                    new_node,         // desired:  new_node\n                    memory_order_release,\n                    memory_order_relaxed))\n            {\n                // Successfully linked! Now try to advance the Tail pointer.\n                // If this CAS fails, it's OK—another thread (enqueuer or\n                // dequeuer) will help swing it.\n                atomic_compare_exchange_strong_explicit(\n                    &q->tail,\n                    &tail,            // expected: old tail\n                    new_node,         // desired:  new_node\n                    memory_order_release,\n                    memory_order_relaxed);\n                return;  // ✓ Enqueue complete\n            }\n            // CAS failed → another thread appended first; retry\n        } else {\n            // Step 4b: Tail is LAGGING (another enqueue in progress)\n            // Help the other thread by advancing Tail\n            atomic_compare_exchange_strong_explicit(\n                &q->tail,\n                &tail,            // expected: stale tail\n                next,             // desired:  tail->next (the real last node)\n                memory_order_release,\n                memory_order_relaxed);\n            // Then retry our own enqueue\n        }\n    }\n}\n\n\n/* ──────────────────────────────────────────────\n *  Dequeue (lock-free)\n *\n *  Returns true if a value was dequeued, false if empty\n * ────────────────────────────────────────────── */\n\nbool queue_dequeue(queue_t* q, int* result) {\n    for (;;) {  // retry loop\n        // Step 1: Read head, tail, and head->next\n        node_t* head = atomic_load_explicit(&q->head, memory_order_acquire);\n        node_t* tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n        node_t* next = atomic_load_explicit(&head->next, memory_order_acquire);\n\n        // Step 2: Consistency check—is head still the head?\n        if (head != atomic_load_explicit(&q->head, memory_order_acquire)) {\n            continue;  // head changed, retry\n        }\n\n        if (head == tail) {\n            // Head and tail point to the same node\n            if (next == NULL) {\n                // Step 3a: Queue is genuinely EMPTY\n                return false;\n            }\n            // Step 3b: Tail is lagging behind—help advance it\n            atomic_compare_exchange_strong_explicit(\n                &q->tail,\n                &tail,\n                next,\n                memory_order_release,\n                memory_order_relaxed);\n        } else {\n            // Step 4: There IS a node to dequeue\n            // Read the value BEFORE CAS (another thread might free this node)\n            int value = next->value;\n\n            // Try to advance Head past the sentinel to the next node\n            if (atomic_compare_exchange_weak_explicit(\n                    &q->head,\n                    &head,            // expected: current head (sentinel)\n                    next,             // desired:  next (becomes new sentinel)\n                    memory_order_release,\n                    memory_order_relaxed))\n            {\n                // ✓ Dequeue succeeded\n                *result = value;\n                free(head);  // free the OLD sentinel\n                return true;\n            }\n            // CAS failed → another thread dequeued; retry\n        }\n    }\n}\n\n\n/* ──────────────────────────────────────────────\n *  Cleanup\n * ────────────────────────────────────────────── */\n\nvoid queue_destroy(queue_t* q) {\n    int dummy;\n    while (queue_dequeue(q, &dummy)) {\n        // drain all nodes\n    }\n    // Free the remaining sentinel\n    node_t* sentinel = atomic_load(&q->head);\n    free(sentinel);\n}\n\n\n/* ──────────────────────────────────────────────\n *  Multi-threaded test\n * ────────────────────────────────────────────── */\n\n#define NUM_THREADS     4\n#define ITEMS_PER_THREAD 250000\n\nstatic queue_t g_queue;\nstatic _Atomic(long) g_enqueue_sum = 0;\nstatic _Atomic(long) g_dequeue_sum = 0;\n\nvoid* producer(void* arg) {\n    int id = *(int*)arg;\n    int base = id * ITEMS_PER_THREAD;\n    long local_sum = 0;\n\n    for (int i = 0; i < ITEMS_PER_THREAD; i++) {\n        int val = base + i + 1;   // avoid zero\n        queue_enqueue(&g_queue, val);\n        local_sum += val;\n    }\n\n    atomic_fetch_add(&g_enqueue_sum, local_sum);\n    return NULL;\n}\n\nvoid* consumer(void* arg) {\n    (void)arg;\n    long local_sum = 0;\n    int  val;\n    int  empty_spins = 0;\n\n    // Keep consuming until we've seen \"enough\" empties after all producers finish\n    while (empty_spins < 1000000) {\n        if (queue_dequeue(&g_queue, &val)) {\n            local_sum += val;\n            empty_spins = 0;\n        } else {\n            empty_spins++;\n        }\n    }\n\n    atomic_fetch_add(&g_dequeue_sum, local_sum);\n    return NULL;\n}\n\nint main(void) {\n    queue_init(&g_queue);\n\n    /* ---- Basic single-threaded sanity check ---- */\n    printf(\"=== Single-threaded test ===\\n\");\n    queue_enqueue(&g_queue, 10);\n    queue_enqueue(&g_queue, 20);\n    queue_enqueue(&g_queue, 30);\n\n    int val;\n    assert(queue_dequeue(&g_queue, &val) && val == 10);\n    assert(queue_dequeue(&g_queue, &val) && val == 20);\n    assert(queue_dequeue(&g_queue, &val) && val == 30);\n    assert(!queue_dequeue(&g_queue, &val));  // empty\n    printf(\"Single-threaded test PASSED ✓\\n\\n\");\n\n    /* ---- Multi-threaded stress test ---- */\n    printf(\"=== Multi-threaded stress test ===\\n\");\n    printf(\"  %d producers × %d items = %d total items\\n\",\n           NUM_THREADS, ITEMS_PER_THREAD, NUM_THREADS * ITEMS_PER_THREAD);\n\n    pthread_t producers[NUM_THREADS], consumers[NUM_THREADS];\n    int       ids[NUM_THREADS];\n\n    // Launch producers\n    for (int i = 0; i < NUM_THREADS; i++) {\n        ids[i] = i;\n        pthread_create(&producers[i], NULL, producer, &ids[i]);\n    }\n\n    // Launch consumers\n    for (int i = 0; i < NUM_THREADS; i++) {\n        pthread_create(&consumers[i], NULL, consumer, NULL);\n    }\n\n    // Wait for all\n    for (int i = 0; i < NUM_THREADS; i++) pthread_join(producers[i], NULL);\n    for (int i = 0; i < NUM_THREADS; i++) pthread_join(consumers[i], NULL);\n\n    // Verify: sum of all enqueued values == sum of all dequeued values\n    long esum = atomic_load(&g_enqueue_sum);\n    long dsum = atomic_load(&g_dequeue_sum);\n    printf(\"  Enqueued sum: %ld\\n\", esum);\n    printf(\"  Dequeued sum: %ld\\n\", dsum);\n\n    if (esum == dsum) {\n        printf(\"  Stress test PASSED ✓  (sums match)\\n\");\n    } else {\n        printf(\"  Stress test FAILED ✗  (sums differ!)\\n\");\n    }\n\n    queue_destroy(&g_queue);\n    return 0;\n}\n```\n\n---\n\n## Visual Walkthrough\n\n### Initial State (empty queue)\n```\n  Head ──→ [Sentinel|next=NULL] ←── Tail\n```\n\n### After `enqueue(42)`\n```\n  Step 1: CAS(sentinel->next, NULL → Node42)\n\n  Head ──→ [Sentinel|next=•] ──→ [42|next=NULL]\n\n  Step 2: CAS(Tail, sentinel → Node42)\n\n  Head ──→ [Sentinel|next=•] ──→ [42|next=NULL] ←── Tail\n```\n\n### After `enqueue(99)` (concurrent, Tail lagging)\n```\n  Thread A appends but hasn't swung Tail yet:\n\n  Head ���─→ [Sentinel] ──→ [42] ──→ [99|NULL]\n                            ↑\n                           Tail  (LAGGING!)\n\n  Thread B sees tail->next ≠ NULL, helps:\n  CAS(Tail, Node42 → Node99)\n\n  Head ──→ [Sentinel] ──→ [42] ──→ [99|NULL] ←── Tail ✓\n```\n\n### After `dequeue()` → returns 42\n```\n  CAS(Head, Sentinel → Node42)\n\n  [Sentinel freed]    [42] ──→ [99|NULL] ←── Tail\n                        ↑\n                       Head  (Node42 is the NEW sentinel)\n```\n\n---\n\n## Why This Is Correct\n\n| Property | How It's Achieved |\n|---|---|\n| **Linearizability** | Enqueue linearizes at the CAS on `tail->next`. Dequeue linearizes at the CAS on `head`. |\n| **Lock-freedom** | If one thread stalls, others still make progress. Helping (advancing `Tail`) ensures no infinite blocking. |\n| **FIFO ordering** | Nodes are always appended at the tail and removed from the head. |\n| **Empty detection** | `head == tail && head->next == NULL` is the precise empty condition. |\n\n---\n\n## Memory Ordering Explained\n\n```\n┌─────────────────────────────────────────────────────────────────┐\n│  acquire  on loads  → \"I need to see all writes that happened   │\n│                        before the store I'm reading.\"           │\n│                "
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 24,
+        "completion_tokens": 4096,
+        "total_tokens": 4120,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

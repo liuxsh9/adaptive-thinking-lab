@@ -1,0 +1,99 @@
+{
+  "id": "2026-04-08T05-01-28-673Z_0002",
+  "timestamp": "2026-04-08T05:01:30.962Z",
+  "request": {
+    "method": "POST",
+    "url": "/v1/messages",
+    "headers": {
+      "host": "127.0.0.1:4010",
+      "user-agent": "curl/8.7.1",
+      "accept": "*/*",
+      "x-api-key": "sk-REDACTED",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "content-length": "87"
+    },
+    "body_length": 87,
+    "model": "claude-opus-4-6",
+    "message_count": 1,
+    "max_tokens": 50,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 2,
+        "content_preview": "Hi",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6",
+      "max_tokens": 50,
+      "messages": [
+        {
+          "role": "user",
+          "content": "Hi"
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "Origin,Content-Type,Accept,User-Agent,Cookie,Authorization,X-Auth-Token,X-Requested-With",
+      "access-control-allow-methods": "GET,PUT,POST,DELETE,PATCH,HEAD,CONNECT,OPTIONS,TRACE",
+      "access-control-allow-origin": "*",
+      "access-control-max-age": "3628800",
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "content-length": "433",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 05:01:30 GMT",
+      "server": "nginx",
+      "trace-id": "fefc04ae1049a4186f50760ba2370483",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "2026040805012959292733bXp49Voi"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 77,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 25,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_7edbdfbb-404a-4328-83e9-f8716da6953e",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi there! 👋 How are you doing today? Is there something I can help you with?"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "model": "claude-opus-4-6",
+      "usage": {
+        "input_tokens": 8,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 25,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

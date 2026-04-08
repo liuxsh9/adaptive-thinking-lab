@@ -1,0 +1,34 @@
+{
+  "embed_reasoning_in_history": [
+    {
+      "turn": 1,
+      "has_reasoning": true,
+      "reasoning_length": 133,
+      "content_length": 5500
+    },
+    {
+      "turn": 2,
+      "has_reasoning": true,
+      "reasoning_length": 1277,
+      "content_length": 5360
+    },
+    {
+      "turn": 3,
+      "has_reasoning": true,
+      "reasoning_length": 1066,
+      "content_length": 12171
+    },
+    {
+      "turn": 4,
+      "has_reasoning": false,
+      "reasoning_length": 0,
+      "content_length": 0
+    },
+    {
+      "turn": 5,
+      "has_reasoning": false,
+      "reasoning_length": 0,
+      "content_length": 0
+    }
+  ]
+}

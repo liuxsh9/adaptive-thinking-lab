@@ -1,0 +1,170 @@
+{
+  "id": "2026-04-08T04-59-12-995Z_0060",
+  "timestamp": "2026-04-08T05:00:32.366Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "17688",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 17688,
+    "model": "claude-opus-4-6-thinking",
+    "stream": false,
+    "message_count": 4,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "system",
+        "content_length": 80,
+        "content_preview": "You are an expert systems programmer. Provide thorough, well-reasoned responses.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "user",
+        "content_length": 118,
+        "content_preview": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analy",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 2,
+        "role": "assistant",
+        "content_length": 12643,
+        "content_preview": "\n\n<thinking>\nThe user wants a design for a lock-free concurrent hash map in C++. This is a deep syst",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 3,
+        "role": "user",
+        "content_length": 116,
+        "content_preview": "Implement the insert and find operations. Handle hash collisions with open addressing and use atomic",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-thinking",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are an expert systems programmer. Provide thorough, well-reasoned responses."
+        },
+        {
+          "role": "user",
+          "content": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analyze the trade-offs."
+        },
+        {
+          "role": "assistant",
+          "content": "\n\n<thinking>\nThe user wants a design for a lock-free concurrent hash map in C++. This is a deep systems programming topic. Let me provide a thorough analysis of the data structures, algorithms, and trade-offs involved.\n</thinking>\n\nThis is a great systems design challenge. Let me walk through the full design space.\n\n## Core Architecture\n\nThe most practical lock-free hash map design uses **open addressing with linear probing** or a **split-ordered list** (Michael, 2002). I'll focus on the open-addressing approach since it's more cache-friendly and simpler to reason about, then contrast with alternatives.\n\n## Fundamental Building Blocks\n\n```cpp\n#include <atomic>\n#include <cstdint>\n#include <functional>\n#include <optional>\n\n// Epoch-based reclamation for safe memory reclaim\nclass EpochGuard {\n    // Thread enters an epoch on access, retired nodes are freed\n    // only when no thread is in an epoch that can see them.\n    static std::atomic<uint64_t> global_epoch;\n    static thread_local uint64_t local_epoch;\n    // ...\n};\n\n// Atomic markable pointer — steal the low bit for logical deletion\ntemplate <typename T>\nclass MarkablePtr {\n    std::atomic<uintptr_t> ptr_{0};\npublic:\n    T* get() const {\n        return reinterpret_cast<T*>(ptr_.load(std::memory_order_acquire) & ~uintptr_t(1));\n    }\n    bool is_marked() const {\n        return ptr_.load(std::memory_order_acquire) & 1;\n    }\n    bool compare_and_set(T* expected, T* desired, bool expected_mark, bool desired_mark) {\n        auto exp = reinterpret_cast<uintptr_t>(expected) | uintptr_t(expected_mark);\n        auto des = reinterpret_cast<uintptr_t>(desired)  | uintptr_t(desired_mark);\n        return ptr_.compare_exchange_strong(exp, des,\n            std::memory_order_acq_rel, std::memory_order_acquire);\n    }\n};\n```\n\n## The Hash Map Itself\n\nThe key idea: each slot holds an atomic `Entry` that transitions through states: `EMPTY → OCCUPIED → DELETED (tombstone)`. We use CAS for all transitions.\n\n```cpp\nenum class SlotState : uint8_t { EMPTY, OCCUPIED, DELETED };\n\ntemplate <typename K, typename V>\nclass LockFreeHashMap {\n    struct Slot {\n        std::atomic<SlotState> state{SlotState::EMPTY};\n        // Key is immutable once written — critical invariant.\n        // This avoids ABA on key comparison.\n        K key;\n        std::atomic<V*> value{nullptr};  // pointer-swap for updates\n    };\n\n    struct Table {\n        std::unique_ptr<Slot[]> slots;\n        size_t capacity;\n        std::atomic<size_t> size{0};     // logical count of OCCUPIED\n    };\n\n    std::atomic<Table*> table_;\n    static constexpr double kMaxLoadFactor = 0.75;\n\npublic:\n    LockFreeHashMap(size_t initial_capacity = 1024) {\n        auto* t = new Table{\n            std::make_unique<Slot[]>(initial_capacity),\n            initial_capacity\n        };\n        table_.store(t, std::memory_order_release);\n    }\n\n    // -------------------------------------------------------\n    // FIND — wait-free (bounded by capacity, linear probe)\n    // -------------------------------------------------------\n    std::optional<V> find(const K& key) {\n        EpochGuard guard;  // protect against concurrent resize/reclaim\n        Table* t = table_.load(std::memory_order_acquire);\n\n        size_t idx = hash(key) % t->capacity;\n        for (size_t i = 0; i < t->capacity; ++i) {\n            Slot& slot = t->slots[idx];\n            SlotState s = slot.state.load(std::memory_order_acquire);\n\n            if (s == SlotState::EMPTY)\n                return std::nullopt;  // key was never here\n\n            if (s == SlotState::OCCUPIED && slot.key == key) {\n                V* vp = slot.value.load(std::memory_order_acquire);\n                if (vp) return *vp;   // copy out\n                return std::nullopt;  // logically deleted mid-read\n            }\n            idx = (idx + 1) % t->capacity;  // linear probe\n        }\n        return std::nullopt;\n    }\n\n    // -------------------------------------------------------\n    // INSERT / UPSERT — lock-free via CAS loop\n    // -------------------------------------------------------\n    bool insert(const K& key, V val) {\n        EpochGuard guard;\n    retry:\n        Table* t = table_.load(std::memory_order_acquire);\n\n        // Check load factor — trigger resize if needed\n        if (t->size.load(std::memory_order_relaxed) >=\n            static_cast<size_t>(t->capacity * kMaxLoadFactor)) {\n            resize(t);\n            goto retry;\n        }\n\n        size_t idx = hash(key) % t->capacity;\n        for (size_t i = 0; i < t->capacity; ++i) {\n            Slot& slot = t->slots[idx];\n            SlotState s = slot.state.load(std::memory_order_acquire);\n\n            if (s == SlotState::EMPTY) {\n                // Try to claim this slot\n                SlotState expected = SlotState::EMPTY;\n                if (slot.state.compare_exchange_strong(\n                        expected, SlotState::OCCUPIED,\n                        std::memory_order_acq_rel)) {\n                    // We own this slot now. Key write is safe because\n                    // no other thread sees OCCUPIED until CAS succeeds.\n                    const_cast<K&>(slot.key) = key;\n                    slot.value.store(new V(std::move(val)),\n                                     std::memory_order_release);\n                    t->size.fetch_add(1, std::memory_order_relaxed);\n                    return true;  // inserted\n                }\n                // CAS failed — another thread claimed it. Re-examine.\n                continue;  // don't advance idx, re-check this slot\n            }\n\n            if (s == SlotState::OCCUPIED && slot.key == key) {\n                // Key exists — atomic pointer swap (upsert)\n                V* new_val = new V(std::move(val));\n                V* old_val = slot.value.exchange(new_val,\n                                                  std::memory_order_acq_rel);\n                retire(old_val);  // epoch-based deferred free\n                return false;     // updated, not inserted\n            }\n\n            // DELETED or hash collision — keep probing\n            idx = (idx + 1) % t->capacity;\n        }\n        // Table full (shouldn't happen with load factor check)\n        resize(t);\n        goto retry;\n    }\n\n    // -------------------------------------------------------\n    // ERASE — two-phase: null the value, then mark DELETED\n    // -------------------------------------------------------\n    bool erase(const K& key) {\n        EpochGuard guard;\n        Table* t = table_.load(std::memory_order_acquire);\n\n        size_t idx = hash(key) % t->capacity;\n        for (size_t i = 0; i < t->capacity; ++i) {\n            Slot& slot = t->slots[idx];\n            SlotState s = slot.state.load(std::memory_order_acquire);\n\n            if (s == SlotState::EMPTY) return false;\n\n            if (s == SlotState::OCCUPIED && slot.key == key) {\n                V* old = slot.value.exchange(nullptr,\n                                              std::memory_order_acq_rel);\n                if (!old) return false;  // already erased by someone else\n                slot.state.store(SlotState::DELETED,\n                                 std::memory_order_release);\n                t->size.fetch_sub(1, std::memory_order_relaxed);\n                retire(old);\n                return true;\n            }\n            idx = (idx + 1) % t->capacity;\n        }\n        return false;\n    }\n\nprivate:\n    size_t hash(const K& key) {\n        return std::hash<K>{}(key);\n    }\n\n    void retire(V* ptr) {\n        // Add to epoch-based reclamation retire list\n        // Freed when no active reader can reference it\n    }\n\n    void resize(Table* old_table) {\n        // Cooperative resize — see analysis below\n    }\n};\n```\n\n## Resize Strategy (The Hard Part)\n\nResize is where lock-free hash maps get genuinely difficult. Two main approaches:\n\n```\nApproach 1: \"Freeze and Copy\" (simpler, used by Cliff Click's Java map)\n─────────────────────────────────────────────────────────────────────────\n1. Allocate new table (2x capacity)\n2. Mark old table as \"resizing\" (atomic flag)\n3. Every thread that touches the old table helps migrate entries\n   - Each slot transitions: OCCUPIED → MIGRATED (new sentinel state)\n   - CAS the value pointer to a SENTINEL, copy to new table\n4. Once all slots migrated, swing table_ pointer via CAS\n5. Retire old table via epoch reclamation\n\nApproach 2: Split-Ordered Lists (Michael, 2002)\n─────────────────────────────────────────────────\n- Bucket array is just an array of pointers into a single sorted linked list\n- Resizing = doubling the bucket array and adding sentinel nodes\n- No data movement at all — just structural reorganization\n- More pointer chasing, less cache-friendly\n```\n\n## Trade-Off Analysis\n\n```\n┌──────────────────────┬──────────────────────┬──────────────────────┐\n│     Dimension        │  Lock-Free Open Addr │  Split-Ordered List  │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Cache behavior       │ Excellent (contiguous│ Poor (pointer chase)  │\n│                      │ probing)             │                       │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Resize complexity    │ Hard (cooperative    │ Elegant (no data      │\n│                      │ migration)           │ movement)             │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Memory reclamation   │ Epoch/HP for values  │ Epoch/HP for nodes    │\n│                      │ + old tables         │ (more frequent)       │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Read throughput      │ Higher (fewer        │ Lower (indirection)   │\n│                      │ indirections)        │                       │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Tombstone buildup    │ Yes — degrades probe │ No — physical delete  │\n│                      │ chains over time     │ from list             │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Memory overhead      │ Lower (flat array)   │ Higher (per-node      │\n│                      │                      │ allocation)           │\n├──────────────────────┼──────────────────────┼──────────────────────┤\n│ Progress guarantee   │ Lock-free (CAS retry)│ Lock-free             │\n│                      │ find() is wait-free  │                       │\n└──────────────────────┴──────────────────────┴──────────────────────┘\n```\n\n## Critical Subtleties\n\n**1. Memory Reclamation** — The single hardest problem. You can't `delete` a node while another thread might be reading it. Three options:\n\n| Scheme | Overhead | Robustness | Complexity |\n|---|---|---|---|\n| Epoch-Based (EBR) | Very low | Stalled thread blocks all reclaim | Low |\n| Hazard Pointers | Medium (per-thread scan) | Fully robust | Medium |\n| Reference Counting (`shared_ptr`) | High (cache-line bouncing) | Fully robust | Low |\n\nEBR is the pragmatic choice for most workloads. Hazard pointers if you need hard guarantees with untrusted threads.\n\n**2. ABA Problem** — With open addressing, ABA manifests when a slot cycles `OCCUPIED → DELETED → OCCUPIED` with a different key while a thread is mid-probe. The design above avoids this because:\n- State transitions are monotonic per-resize-epoch (EMPTY→OCCUPIED→DELETED, never back to EMPTY)\n- Only resize resets slots\n\n**3. Memory Ordering** — The code uses `acquire/release` pairs deliberately:\n- `release` on writes to value/state (publishes the data)\n- `acquire` on reads of table pointer and slot state (sees published data)\n- `acq_rel` on CAS (both directions)\n- `relaxed` only on the size counter (approximate is fine)\n\n**4. Key Immutability** — Once a key is written to a slot, it never changes until the table is retired. This is a critical invariant that makes the whole thing work — without it, you'd need to atomically read key+value together, which requires DCAS or indirection.\n\n## When to Actually Use This\n\nHonestly? Most of the time you're better off with a **sharded/striped** map (N independent maps, each with its own mutex, shard by hash). It gives you:\n- Near-linear scalability up to N cores\n- Much simpler code\n- Easier debugging\n- Comparable throughput for most real workloads\n\nLock-free maps win when you have extreme read-heavy workloads (>95% reads), need hard latency guarantees (no mutex tail latency), or can't tolerate priority inversion. Think kernel data structures, real-time systems, or very hot lookup tables.\n\n`folly::ConcurrentHashMap` and `libcds` are solid production implementations if you need something battle-tested rather than rolling your own."
+        },
+        {
+          "role": "user",
+          "content": "Implement the insert and find operations. Handle hash collisions with open addressing and use atomic CAS operations."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "access-control-allow-credentials": "true",
+      "access-control-allow-headers": "Origin,Content-Type,Accept,User-Agent,Cookie,Authorization,X-Auth-Token,X-Requested-With",
+      "access-control-allow-methods": "GET,PUT,POST,DELETE,PATCH,HEAD,CONNECT,OPTIONS,TRACE",
+      "access-control-allow-origin": "*",
+      "access-control-max-age": "3628800",
+      "cache-control": "no-cache",
+      "content-length": "15587",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 05:00:31 GMT",
+      "server": "nginx",
+      "trace-id": "26eb4728f148a4185ec3750b0effd393",
+      "vary": "Accept-Encoding",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408045913601514460ZdOuY7nb",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": true,
+      "thinking_length": 4000,
+      "thinking_preview": "The user wants a complete, working implementation of insert and find operations for a lock-free concurrent hash map using open addressing with atomic CAS operations. Let me build a thorough, compilabl",
+      "has_content": true,
+      "content_length": 9864,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 3662,
+        "completion_tokens": 4096,
+        "total_tokens": 7758,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_d4f3a3a1-8f40-4fec-855f-ba610050fa60",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775624431,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "# Lock-Free Concurrent Hash Map — Full Implementation\n\nI'll build this up methodically: the slot-level state machine first, then `find` (which is nearly wait-free), then `insert`/`upsert` (lock-free via CAS retry loops), with thorough test coverage.\n\n## Core Design Decisions\n\n```\nSlot State Machine (monotonic within a table lifetime):\n\n    ┌───────┐   CAS    ┌───────────┐  store   ┌──────────┐\n    │ EMPTY │ ──────►  │ INSERTING  │ ───────► │ OCCUPIED │\n    └───────┘          └───────────┘           └──────────┘\n                                                    │\n                                                    │ CAS value→null\n                                                    ▼\n                                               ┌──────────┐\n                                               │ DELETED  │\n                                               └──────────┘\n\n - INSERTING is a *transient* claim state: tells probers \"keep going\"\n - Key is immutable once written (critical for correctness)\n - Value updates on OCCUPIED slots use atomic pointer swap\n```\n\n## Complete Implementation\n\n```cpp\n#include <atomic>\n#include <cassert>\n#include <cstddef>\n#include <cstdint>\n#include <functional>\n#include <iostream>\n#include <memory>\n#include <optional>\n#include <thread>\n#include <type_traits>\n#include <vector>\n\n// ============================================================\n// Epoch-Based Reclamation (simplified but functional)\n// ============================================================\n// Problem: Thread A reads a value pointer. Thread B erases the\n// same key and deletes the value. Thread A dereferences a dangling\n// pointer. EBR solves this by deferring deletes until no reader\n// can possibly hold a reference.\n// ============================================================\n\nclass EpochReclamation {\n    static constexpr int kNumEpochs = 3;\n\n    struct RetiredNode {\n        void* ptr;\n        void (*deleter)(void*);\n        RetiredNode* next;\n    };\n\n    struct alignas(64) ThreadState {  // cache-line aligned\n        std::atomic<uint64_t> local_epoch{0};\n        std::atomic<bool>     active{false};\n        RetiredNode*          retire_lists[kNumEpochs]{};\n        ThreadState*          next{nullptr};\n    };\n\n    std::atomic<uint64_t>     global_epoch_{0};\n    std::atomic<ThreadState*> thread_list_{nullptr};\n\n    // Get per-thread state (lock-free registration)\n    ThreadState& get_thread_state() {\n        thread_local ThreadState* ts = nullptr;\n        if (!ts) {\n            ts = new ThreadState{};\n            ThreadState* head = thread_list_.load(std::memory_order_relaxed);\n            do {\n                ts->next = head;\n            } while (!thread_list_.compare_exchange_weak(\n                head, ts, std::memory_order_release, std::memory_order_relaxed));\n        }\n        return *ts;\n    }\n\n    bool try_advance_epoch() {\n        uint64_t epoch = global_epoch_.load(std::memory_order_acquire);\n        // Check all active threads have caught up\n        ThreadState* ts = thread_list_.load(std::memory_order_acquire);\n        while (ts) {\n            if (ts->active.load(std::memory_order_acquire) &&\n                ts->local_epoch.load(std::memory_order_acquire) != epoch) {\n                return false;  // some thread is lagging\n            }\n            ts = ts->next;\n        }\n        // Everyone is in current epoch — safe to advance\n        return global_epoch_.compare_exchange_strong(\n            epoch, epoch + 1, std::memory_order_acq_rel);\n    }\n\n    void gc(ThreadState& ts) {\n        uint64_t epoch = global_epoch_.load(std::memory_order_acquire);\n        // Free nodes retired 2 epochs ago (guaranteed no readers)\n        uint64_t safe = (epoch + 1) % kNumEpochs;  // 2 epochs behind\n        RetiredNode* node = ts.retire_lists[safe];\n        ts.retire_lists[safe] = nullptr;\n        while (node) {\n            RetiredNode* next = node->next;\n            node->deleter(node->ptr);\n            delete node;\n            node = next;\n        }\n    }\n\npublic:\n    // RAII guard: marks thread as active in current epoch\n    class Guard {\n        EpochReclamation& ebr_;\n        ThreadState& ts_;\n    public:\n        explicit Guard(EpochReclamation& ebr)\n            : ebr_(ebr), ts_(ebr.get_thread_state()) {\n            ts_.active.store(true, std::memory_order_relaxed);\n            ts_.local_epoch.store(\n                ebr_.global_epoch_.load(std::memory_order_acquire),\n                std::memory_order_release);\n            std::atomic_thread_fence(std::memory_order_seq_cst);\n        }\n        ~Guard() {\n            ts_.active.store(false, std::memory_order_release);\n            ebr_.try_advance_epoch();\n            ebr_.gc(ts_);\n        }\n        Guard(const Guard&) = delete;\n        Guard& operator=(const Guard&) = delete;\n    };\n\n    template <typename T>\n    void retire(T* ptr) {\n        auto& ts = get_thread_state();\n        uint64_t epoch = global_epoch_.load(std::memory_order_acquire) % kNumEpochs;\n        auto* node = new RetiredNode{\n            ptr,\n            [](void* p) { delete static_cast<T*>(p); },\n            ts.retire_lists[epoch]\n        };\n        ts.retire_lists[epoch] = node;\n    }\n};\n\n// Global instance (in production, inject as dependency)\nstatic EpochReclamation g_ebr;\n\n\n// ============================================================\n// Lock-Free Hash Map\n// ============================================================\n\ntemplate <typename K, typename V,\n          typename Hash = std::hash<K>,\n          typename KeyEqual = std::equal_to<K>>\nclass ConcurrentHashMap {\n    // ----------------------------------------------------------\n    // Slot layout\n    // ----------------------------------------------------------\n    // Each slot is exactly one probe position in the open-addressed\n    // table. State transitions are monotonic (no ABA on state).\n    //\n    //   state:  the lifecycle of this slot\n    //   key:    immutable once state leaves INSERTING\n    //   value:  atomic pointer; swapped for updates, nulled for deletes\n    //   hash_cache: avoids recomputing hash during probing\n    // ----------------------------------------------------------\n\n    enum class State : uint8_t {\n        EMPTY,       // never used — terminates probe chains\n        INSERTING,   // claimed by a thread writing the key\n        OCCUPIED,    // live entry — key is valid, value may be non-null\n        DELETED      // tombstone — probe chains continue past this\n    };\n\n    struct alignas(64) Slot {  // one per cache line for reduced false sharing\n        std::atomic<State>  state{State::EMPTY};\n        size_t              hash_cache{0};   // immutable once set\n        K                   key{};           // immutable once set\n        std::atomic<V*>     value{nullptr};\n    };\n\n    // ----------------------------------------------------------\n    // Table: the contiguous array of slots\n    // ----------------------------------------------------------\n    struct Table {\n        std::unique_ptr<Slot[]> slots;\n        size_t                  capacity;\n        std::atomic<size_t>     count{0};  // approx number of live entries\n\n        explicit Table(size_t cap)\n            : slots(std::make_unique<Slot[]>(cap)), capacity(cap) {}\n    };\n\n    std::atomic<Table*> table_;\n    float               max_load_factor_;\n    Hash                hasher_;\n    KeyEqual            key_eq_;\n\n    // ----------------------------------------------------------\n    // Helpers\n    // ----------------------------------------------------------\n\n    size_t compute_hash(const K& key) const {\n        // Fibonacci hashing spreads clusters better than modulo alone\n        size_t h = hasher_(key);\n        h ^= h >> 16;               // mix high bits down (for 32-bit keys)\n        h *= 0x9E3779B97F4A7C15ULL; // golden ratio constant\n        h ^= h >> 32;\n        return h;\n    }\n\n    // Index from hash — table capacity is always power of 2\n    static size_t index_for(size_t hash, size_t capacity) {\n        return hash & (capacity - 1);\n    }\n\n    // Round up to next power of 2\n    static size_t next_power_of_2(size_t n) {\n        n--;\n        n |= n >> 1; n |= n >> 2; n |= n >> 4;\n        n |= n >> 8; n |= n >> 16; n |= n >> 32;\n        return n + 1;\n    }\n\npublic:\n    explicit ConcurrentHashMap(size_t initial_capacity = 64,\n                                float max_lf = 0.5f)\n        : max_load_factor_(max_lf)\n    {\n        size_t cap = next_power_of_2(\n            std::max(initial_capacity, size_t(16)));\n        table_.store(new Table(cap), std::memory_order_release);\n    }\n\n    ~ConcurrentHashMap() {\n        Table* t = table_.load(std::memory_order_relaxed);\n        for (size_t i = 0; i < t->capacity; ++i) {\n            V* v = t->slots[i].value.load(std::memory_order_relaxed);\n            delete v;\n        }\n        delete t;\n    }\n\n    // ==========================================================\n    // FIND — nearly wait-free\n    // ==========================================================\n    // Progress guarantee: wait-free if probe chain is bounded.\n    // In practice, O(1) amortized with a reasonable load factor.\n    //\n    // Memory ordering contract:\n    //   1. Acquire table pointer (sees latest resize)\n    //   2. Acquire slot state (synchronized with inserter's release)\n    //   3. If OCCUPIED, key is guaranteed visible (written before\n    //      the release-store of OCCUPIED)\n    //   4. Acquire value pointer (may be null if erased concurrently)\n    //   5. Copy value under epoch protection\n    // ==========================================================\n\n    std::optional<V> find(const K& key) {\n        EpochReclamation::Guard guard(g_ebr);\n\n        Table* t = table_.load(std::memory_order_acquire);\n        const size_t h = compute_hash(key);\n        size_t idx = index_for(h, t->capacity);\n\n        for (size_t pro",
+            "reasoning_content": "The user wants a complete, working implementation of insert and find operations for a lock-free concurrent hash map using open addressing with atomic CAS operations. Let me build a thorough, compilable implementation with proper memory ordering, handling of edge cases, and clear documentation of the invariants.\n\nLet me think through the design carefully:\n\n1. **Slot states**: EMPTY → OCCUPIED (with key+value) → DELETED (tombstone). Transitions are monotonic within a table lifetime.\n\n2. **Key challenge**: We need to atomically publish both key and value. With open addressing, the approach is:\n   - CAS the state from EMPTY to INSERTING (a sentinel that tells other threads \"someone is writing here\")\n   - Write the key directly since we own the slot\n   - Atomically publish the value with release semantics\n   - CAS state from INSERTING to OCCUPIED so other threads know both key and value are ready to read\n\nThis two-phase approach ensures that when a thread observes OCCUPIED, the key is already visible due to the CAS acquire-release ordering, and the value is visible due to the atomic store with release semantics.\n\nI'm considering whether to use an atomic pointer to a KeyValue node instead, which would publish everything in a single atomic operation, but the user specifically wants open addressing with inline storage. For that to work correctly with separate key and value fields, I need to handle the BUSY state carefully—other threads can skip BUSY slots while a writer is in progress, and the hash can serve as a quick confirmation before checking the key. The challenge is finding the simplest correct approach for lock-free open addressing without requiring threads to wait.\n\nI'll go with the sentinel-based approach: each slot stores an atomic key (using 0 for EMPTY and ~0 for DELETED) alongside an atomic value pointer. This is the pattern used in established lock-free hash tables like Cliff Click's implementation. I'll start with integer keys to keep it instructive, then show how to generalize with explicit state fields.\n\nImplementing the core structure... a really solid implementation. I'll go with the approach of packing state into the key slot using sentinels for the simpler version, then a version with explicit state for general keys.\n\nFor the thorough implementation:\n- Slot: { atomic<KeyState> key_state, K key (non-atomic, immutable once set), atomic<V*> value }\n- KeyState packs a hash + state bits\n- Actually this gets complicated. Let me use the simpler integer-key approach that's fully correct and well-documented.\n\nLet me provide two implementations:\n1. A clean, fully working integer-key version (Preshing style)\n2. A generalized version with explicit state machine\n\nActually, let me just do one really thorough implementation with proper state machine, template support, tests, etc.\n\nDesign:\n- Each slot has: atomic<SlotState> state, key (written once), atomic<Value*> value\n- States: EMPTY, INSERTING, OCCUPIED, DELETED\n- INSERTING is a transient state that tells probing threads \"keep probing past this slot\"\n- Insert: CAS EMPTY→INSERTING, write key, store value, store OCCUPIED\n- Find: read state, if OCCUPIED compare key, if match read value\n- For find, if we see INSERTING, we must keep probing (can't read key yet)\n\nWait, INSERTING causes a subtle issue: if a thread dies in INSERTING state, that slot is permanently stuck. That's not lock-free. Better approach: make the key itself atomic or use a hash fingerprint instead, so I can detect occupancy without relying on a transient state that could get stuck.\n\nI'm settling on using a key hash as the occupancy marker—zero means empty, a special value means deleted, and any other hash means occupied. I'll write the full key after the hash CAS succeeds, then publish the value pointer. For correctness, I need to ensure the key is fully visible before another thread reads it, so I'll use the value pointer being non-null as the final publication signal.\n\nWriting the hash table implementation..."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 3662,
+        "completion_tokens": 4096,
+        "total_tokens": 7758,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

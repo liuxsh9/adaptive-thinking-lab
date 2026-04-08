@@ -1,0 +1,148 @@
+{
+  "id": "2026-04-08T05-13-34-912Z_0014",
+  "timestamp": "2026-04-08T05:14:47.121Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "370",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 370,
+    "model": "claude-opus-4-6-high",
+    "stream": false,
+    "message_count": 2,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "system",
+        "content_length": 80,
+        "content_preview": "You are an expert systems programmer. Provide thorough, well-reasoned responses.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "user",
+        "content_length": 118,
+        "content_preview": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analy",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-high",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are an expert systems programmer. Provide thorough, well-reasoned responses."
+        },
+        {
+          "role": "user",
+          "content": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analyze the trade-offs."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=86400",
+      "cache-control": "no-cache",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "9e8ec89adf4a4601-EWR",
+      "content-length": "15827",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 05:14:46 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=47304000; includeSubDomains",
+      "vary": "Accept-Encoding",
+      "via": "1.1 Caddy",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408051335142925438QyKLj06Z",
+      "x-powered-by": "Express",
+      "x-xss-protection": "1; mode=block",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 12871,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 782,
+        "completion_tokens": 4848,
+        "total_tokens": 5630,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_58899a5478b64d299fcc4a4ba29503a6",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775625286,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "\n\n<thinking>\nThe user wants a design for a lock-free concurrent hash map in C++. This is a deep systems programming topic. Let me provide a thorough analysis of the data structures, algorithms, and trade-offs involved.\n</thinking>\n\n# Lock-Free Concurrent Hash Map in C++\n\nThis is one of the harder concurrent data structures to get right. Let me walk through a practical design, the key algorithmic choices, and the real trade-offs.\n\n## Core Architecture\n\nThe most proven approach is based on Michael's and Harris's lock-free linked list techniques, combined with a split-ordered list (Shalev & Shavit) or a striped array of lock-free buckets.\n\nI'll focus on the **bucket array + lock-free linked list per bucket** approach since it's the most intuitive and maps well to real-world use.\n\n```\n┌─────────────────────────────────────────────────┐\n│  Bucket Array (std::atomic<Node*>[N])           │\n│  ┌───┐ ┌───┐ ┌───┐ ┌───┐         ┌───┐        │\n│  │ 0 │ │ 1 │ │ 2 │ │ 3 │  ...    │N-1│        │\n│  └─┬─┘ └─┬─┘ └─┬─┘ └─┬─┘         └─┬─┘        │\n│    │      │      │      │             │          │\n│    v      v      v      v             v          │\n│  ┌───┐  null  ┌───┐  ┌───┐        ┌───┐        │\n│  │K,V│        │K,V│  │K,V│        │K,V│        │\n│  └─┬─┘        └─┬─┘  └─┬─┘        └───┘        │\n│    v            v      v                         │\n│  ┌───┐       ┌───┐  ┌───┐                       │\n│  │K,V│       │K,V│  │K,V│  (lock-free lists)   │\n│  └───┘       └───┘  └───┘                       │\n└─────────────────────────────────────────────────┘\n```\n\n## Implementation\n\n```cpp\n#include <atomic>\n#include <functional>\n#include <optional>\n#include <cstdint>\n#include <cassert>\n\n// ─── Hazard Pointer-based reclamation (simplified) ───────────────\n\n// In production, use a full HP library or epoch-based reclamation (EBR).\n// This sketch shows the interface contract.\n\ntemplate <typename T>\nclass HazardPointer {\n    static thread_local std::atomic<T*> hp_[2]; // two slots per thread\npublic:\n    static T* protect(int slot, std::atomic<T*>& src) {\n        T* ptr;\n        do {\n            ptr = src.load(std::memory_order_acquire);\n            hp_[slot].store(ptr, std::memory_order_release);\n        } while (src.load(std::memory_order_acquire) != ptr);\n        return ptr;\n    }\n    static void clear(int slot) {\n        hp_[slot].store(nullptr, std::memory_order_release);\n    }\n    static void retire(T* ptr);  // defer deletion until no HP references it\n};\n\n\n// ─── Node ────────────────────────────────────────────────────────\n\n// Key insight: we steal the low bit of the `next` pointer as a\n// \"logically deleted\" mark. This is the Harris linked-list technique.\n\ntemplate <typename K, typename V>\nstruct Node {\n    const K                       key;\n    std::atomic<V>                value;   // supports atomic in-place update\n    std::atomic<Node*>            next;\n    const std::size_t             hash;\n\n    Node(K k, V v, std::size_t h)\n        : key(std::move(k)), value(std::move(v)), next(nullptr), hash(h) {}\n};\n\n// Pointer tagging helpers\ntemplate <typename T>\nT* marked(T* p)    { return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) | 1); }\n\ntemplate <typename T>\nT* unmarked(T* p)  { return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) & ~uintptr_t(1)); }\n\ntemplate <typename T>\nbool is_marked(T* p) { return reinterpret_cast<uintptr_t>(p) & 1; }\n\n\n// ─── Lock-Free Hash Map ──────────────────────────────────────────\n\ntemplate <\n    typename K,\n    typename V,\n    typename Hash = std::hash<K>,\n    typename KeyEq = std::equal_to<K>\n>\nclass LockFreeHashMap {\n    using NodeT = Node<K, V>;\n\n    // The bucket array itself can be swapped atomically for resizing.\n    struct BucketArray {\n        std::size_t                    capacity;\n        std::unique_ptr<std::atomic<NodeT*>[]> buckets;\n\n        explicit BucketArray(std::size_t cap) : capacity(cap),\n            buckets(std::make_unique<std::atomic<NodeT*>[]>(cap))\n        {\n            for (std::size_t i = 0; i < cap; ++i)\n                buckets[i].store(nullptr, std::memory_order_relaxed);\n        }\n    };\n\n    std::atomic<BucketArray*>  table_;\n    std::atomic<std::size_t>   size_;\n    Hash                       hasher_;\n    KeyEq                      eq_;\n\n    // ── Internal: find position in a Harris-style list ───────────\n\n    // Returns (prev, curr) where:\n    //   *prev == curr (undeleted predecessor's next pointer)\n    //   curr  == node with key >= target, or nullptr\n    // Physically unlinks marked (logically deleted) nodes along the way.\n\n    struct FindResult {\n        std::atomic<NodeT*>* prev;\n        NodeT*               curr;\n    };\n\n    FindResult find(std::atomic<NodeT*>& head, const K& key, std::size_t h) {\n    retry:\n        std::atomic<NodeT*>* prev = &head;\n        NodeT* curr = prev->load(std::memory_order_acquire);\n\n        while (true) {\n            if (curr == nullptr)\n                return {prev, nullptr};\n\n            NodeT* next = curr->next.load(std::memory_order_acquire);\n\n            // If curr is logically deleted, physically unlink it.\n            if (is_marked(next)) {\n                NodeT* unmarked_next = unmarked(next);\n                // CAS prev->next from curr to unmarked_next\n                if (!prev->compare_exchange_strong(\n                        curr, unmarked_next,\n                        std::memory_order_release,\n                        std::memory_order_relaxed))\n                {\n                    goto retry;   // list changed under us, start over\n                }\n                HazardPointer<NodeT>::retire(curr);\n                curr = unmarked_next;\n                continue;\n            }\n\n            // curr is alive — is it our key?\n            if (curr->hash == h && eq_(curr->key, key))\n                return {prev, curr};\n\n            prev = &curr->next;\n            curr = next;\n        }\n    }\n\npublic:\n    explicit LockFreeHashMap(std::size_t initial_cap = 1024)\n        : table_(new BucketArray(initial_cap)), size_(0) {}\n\n    // ── Lookup ───────────────────────────────────────────────────\n\n    std::optional<V> find(const K& key) {\n        std::size_t h = hasher_(key);\n        BucketArray* t = table_.load(std::memory_order_acquire);\n        std::size_t idx = h % t->capacity;\n\n        auto [prev, curr] = find(t->buckets[idx], key, h);\n\n        if (curr && curr->hash == h && eq_(curr->key, key))\n            return curr->value.load(std::memory_order_acquire);\n        return std::nullopt;\n    }\n\n    // ── Insert (or update) ───────────────────────────────────────\n\n    bool insert(const K& key, V value) {\n        std::size_t h = hasher_(key);\n        NodeT* node = new NodeT(key, std::move(value), h);\n\n        while (true) {\n            BucketArray* t = table_.load(std::memory_order_acquire);\n            std::size_t idx = h % t->capacity;\n\n            auto [prev, curr] = find(t->buckets[idx], key, h);\n\n            // Key already exists — update in place.\n            if (curr && curr->hash == h && eq_(curr->key, key)) {\n                curr->value.store(node->value.load(std::memory_order_relaxed),\n                                  std::memory_order_release);\n                delete node;\n                return false;  // updated, not inserted\n            }\n\n            // Key absent — splice new node before curr.\n            node->next.store(curr, std::memory_order_relaxed);\n            if (prev->compare_exchange_strong(\n                    curr, node,\n                    std::memory_order_release,\n                    std::memory_order_relaxed))\n            {\n                size_.fetch_add(1, std::memory_order_relaxed);\n                return true;   // inserted\n            }\n            // CAS failed — another thread modified the list. Retry.\n        }\n    }\n\n    // ── Erase ────────────────────────────────────────────────────\n\n    bool erase(const K& key) {\n        std::size_t h = hasher_(key);\n\n        while (true) {\n            BucketArray* t = table_.load(std::memory_order_acquire);\n            std::size_t idx = h % t->capacity;\n\n            auto [prev, curr] = find(t->buckets[idx], key, h);\n\n            if (!curr || curr->hash != h || !eq_(curr->key, key))\n                return false;  // not found\n\n            // Step 1: logically delete by marking curr->next.\n            NodeT* next = curr->next.load(std::memory_order_acquire);\n            if (is_marked(next))\n                continue;  // someone else deleted it\n\n            if (!curr->next.compare_exchange_strong(\n                    next, marked(next),\n                    std::memory_order_release,\n                    std::memory_order_relaxed))\n            {\n                continue;  // retry\n            }\n\n            // Step 2: physically unlink (best-effort; find() also cleans up).\n            NodeT* expected = curr;\n            if (prev->compare_exchange_strong(\n                    expected, unmarked(next),\n                    std::memory_order_release,\n                    std::memory_order_relaxed))\n            {\n                HazardPointer<NodeT>::retire(curr);\n            }\n            // Even if CAS fails, the node is logically gone.\n            // A future find() traversal will physically unlink it.\n\n            size_.fetch_sub(1, std::memory_order_relaxed);\n            return true;\n        }\n    }\n\n    std::size_t size() const { return size_.load(std::memory_order_relaxed); }\n};\n```\n\n## Key Algorithmic Building Blocks\n\n| Technique | Role |\n|---|---|\n| Harris linked list | Lock-free list per bucket with logical-then-physical delete |\n| Pointer bit-stealing | Mark the low bit of `next` to signal logical deletion |\n| CAS loops | Atomically splice/unsplice nodes without locks |\n| Hazard pointers / EBR | Safe memory reclamation — the hardest part |\n\n## The Resizing Problem\n\nThis is where lock-free hash maps get really hard. Two practical strategies:\n\n1. **Split-ordered lists (Shalev & Shavit):** One global lock-free list, ordered by bit-reversed hash. The bucket array is just an array of shortcut pointers into this list. Resizing only means doubling the shortcut array — no node movement. Elegant but complex.\n\n2. **Incremental migration (like Go's `sync.Map` or Java `ConcurrentHashMap`):** Allocate a new table, then cooperatively migrate buckets. Each thread that touches a bucket helps migrate it. Not strictly lock-free (usually lock-per-bucket during migration) but very practical.\n\n## Trade-Off Analysis\n\n```\n                    Lock-Free HM        Striped-Lock HM      RW-Lock HM\n                    ─────────────       ───────────────       ──────────\nRead throughput     ★★★★★               ★★★★                  ★★★★★ (uncontended)\nWrite throughput    ★★★★                ★★★★★                 ★★ (writer starvation)\nWorst-case latency  ★★★★★ (no blocking) ★★ (lock holder      ★ (writer blocks all)\n                                         can be preempted)\nMemory overhead     ★★ (HP metadata,    ★★★★                  ★★★★★\n                     per-node alloc)\nImplementation      ★ (very hard)       ★★★★                  ★★★★★\ncomplexity\nResizing            ★ (extremely hard)  ★★★ (lock segments)   ★★★★\nMemory reclamation  ★ (HP/EBR needed)   ★★★★★ (trivial)       ★★★★★\n```\n\nThe critical trade-offs:\n\n- **Progress guarantees vs. simplicity.** Lock-free gives you non-blocking progress (if one thread dies, others continue). But the implementation complexity is 5-10x a mutex-based map. For most applications, a sharded `std::unordered_map` with per-shard mutexes (`folly::ConcurrentHashMap` style) is the right call.\n\n- **Memory reclamation is the real enemy.** You can't `delete` a node while another thread might be reading it. Hazard pointers add per-access overhead (~2 memory fences per protect). Epoch-based reclamation (EBR) is faster but can't bound memory if a thread stalls. RCU is great for read-heavy workloads but defers all frees.\n\n- **Cache behavior.** Per-bucket linked lists scatter nodes across memory → poor cache locality. An open-addressing lock-free table (like `folly::AtomicHashMap`) keeps data inline but makes deletion and resizing much harder.\n\n- **`std::atomic<V>` constraint.** The value type must be trivially copyable and fit in a lock-free atomic width (typically 8 bytes). For larger values, you'd store `std::atomic<std::shared_ptr<V>>` (C++20) or use an indirection with its own reclamation.\n\n## When to Actually Use This\n\nHonestly? Almost never from scratch. Use:\n- `folly::ConcurrentHashMap` — sharded, well-tested, practical\n- `libcds` — academic-quality lock-free containers\n- `junction` by Jeff Preshing — clean lock-free hash map\n\nRoll your own only if you have a very specific access pattern (e.g., read-dominated with rare inserts, fixed-size keys) where you can simplify away the hard parts. The design above is a solid starting skeleton for that case."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 782,
+        "completion_tokens": 4848,
+        "total_tokens": 5630,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

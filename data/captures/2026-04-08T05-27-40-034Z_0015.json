@@ -1,0 +1,106 @@
+{
+  "id": "2026-04-08T05-27-40-034Z_0015",
+  "timestamp": "2026-04-08T05:27:44.572Z",
+  "request": {
+    "method": "POST",
+    "url": "/v1/messages",
+    "headers": {
+      "host": "127.0.0.1:4010",
+      "user-agent": "curl/8.7.1",
+      "accept": "*/*",
+      "x-api-key": "sk-REDACTED",
+      "anthropic-version": "2023-06-01",
+      "anthropic-beta": "interleaved-thinking-2025-05-14",
+      "content-type": "application/json",
+      "content-length": "305"
+    },
+    "body_length": 305,
+    "model": "claude-opus-4-6",
+    "message_count": 1,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 55,
+        "content_preview": "What is the derivative of x^3 * sin(x)? Show full work.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6",
+      "max_tokens": 4096,
+      "thinking": {
+        "type": "enabled",
+        "budget_tokens": 5000
+      },
+      "system": [
+        {
+          "type": "text",
+          "text": "Think step by step in your thinking block."
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is the derivative of x^3 * sin(x)? Show full work."
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "cache-control": "no-cache",
+      "connection": "keep-alive",
+      "content-length": "826",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 05:27:44 GMT",
+      "server": "nginx",
+      "trace-id": "5d0815867e4aa4182d87446df640d7e3",
+      "vary": "Accept-Encoding",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.11.7",
+      "x-oneapi-request-id": "20260408052740348467468xZJsBMMB"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 433,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "input_tokens": 42,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 209,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_257f44d1-ed0c-4d99-8c3a-453de6cf7fbd",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "This is a product rule problem. We have two functions multiplied together:\n\n- f(x) = x³\n- g(x) = sin(x)\n\nThe product rule states: (f·g)' = f'·g + f·g'\n\nStep 1: Find the derivatives of each part.\n\n- f'(x) = 3x²\n- g'(x) = cos(x)\n\nStep 2: Apply the product rule.\n\nd/dx [x³ · sin(x)] = 3x² · sin(x) + x³ · cos(x)\n\nThat's the final answer:\n\n`3x²sin(x) + x³cos(x)`\n\nYou can factor out x² if you want a tidier form:\n\n`x²(3sin(x) + xcos(x))`"
+        }
+      ],
+      "stop_reason": "end_turn",
+      "model": "claude-opus-4-6",
+      "usage": {
+        "input_tokens": 42,
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": 0,
+        "output_tokens": 209,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

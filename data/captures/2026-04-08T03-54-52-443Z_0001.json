@@ -1,0 +1,42 @@
+{
+  "id": "2026-04-08T03-54-52-443Z_0001",
+  "timestamp": "2026-04-08T03:54:52.539Z",
+  "request": {
+    "method": "GET",
+    "url": "/models",
+    "headers": {
+      "host": "127.0.0.1:4010",
+      "user-agent": "curl/8.7.1",
+      "accept": "*/*",
+      "authorization": "Bearer test"
+    },
+    "body_length": 0,
+    "raw_body": ""
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-oneapi-request-id": "202604080354525688501888268d9d6wKtUXMNH",
+      "date": "Wed, 08 Apr 2026 03:54:52 GMT",
+      "content-length": "126"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": false,
+      "content_length": 0,
+      "model": "",
+      "usage": null
+    },
+    "body": {
+      "error": {
+        "code": "",
+        "message": "无效的令牌 (request id: 202604080354525688501888268d9d6wKtUXMNH)",
+        "type": "new_api_error"
+      }
+    }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "id": "2026-04-08T06-07-18-576Z_0057",
+  "timestamp": "2026-04-08T06:09:21.341Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "993",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 993,
+    "model": "claude-opus-4-6-thinking",
+    "stream": false,
+    "message_count": 2,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "system",
+        "content_length": 121,
+        "content_preview": "You are an expert systems programmer. For every response, reason deeply about the problem before pro",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "user",
+        "content_length": 699,
+        "content_preview": "Below is a complex, multi-step engineering task. Work through ALL steps sequentially, showing detail",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-thinking",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are an expert systems programmer. For every response, reason deeply about the problem before providing your solution."
+        },
+        {
+          "role": "user",
+          "content": "Below is a complex, multi-step engineering task. Work through ALL steps sequentially, showing detailed reasoning for each.\n\n## Step 1\nDesign a lock-free concurrent queue in C using compare-and-swap. Explain the memory ordering requirements.\n\n## Step 2\nImplement the enqueue operation with proper memory barriers. Handle the ABA problem.\n\n## Step 3\nNow implement dequeue. How do we handle the empty queue case without blocking?\n\n## Step 4\nAdd a batch dequeue operation that atomically pops up to N items. Analyze performance.\n\n## Step 5\nWrite a stress test: 8 producers, 4 consumers, verify no data loss over 1M operations.\n\nWork through every step above, one at a time. Show your complete reasoning."
+        }
+      ],
+      "stream": false,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=86400",
+      "cache-control": "no-cache",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "9e8f174ee915917b-EWR",
+      "content-length": "25545",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 06:09:20 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=47304000; includeSubDomains",
+      "vary": "Accept-Encoding",
+      "via": "1.1 Caddy",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408060718829525690dnhGnhuw",
+      "x-powered-by": "Express",
+      "x-xss-protection": "1; mode=block",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 23415,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 1321,
+        "completion_tokens": 7640,
+        "total_tokens": 8961,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_4e99736d0196427ea0b71c2ef6952b61",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775628560,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "\n\n<thinking>\nThis is a comprehensive systems programming task. Let me work through each step carefully, designing and implementing a lock-free concurrent queue in C.\n</thinking>\n\n# Lock-Free Concurrent Queue in C\n\n## Step 1: Design & Memory Ordering Analysis\n\nThe classic approach is the Michael-Scott queue — a linked list with separate `head` and `tail` pointers, manipulated via CAS. Let me reason through why each design choice exists.\n\nThe core invariant: `head` points to a sentinel/dummy node. The real first element is `head->next`. `tail` points to either the last node or the second-to-last node (a transient state during enqueue). This relaxation of `tail` is what makes the algorithm lock-free rather than requiring a two-CAS atomic step.\n\nMemory ordering requirements:\n\n- Enqueue's CAS on `tail->next` (null → new node): needs `release` semantics. The new node's `data` field must be visible to any thread that later reads `next`. The store to `next` \"publishes\" the node.\n- Dequeue's CAS on `head` (old_head → old_head->next): needs `acquire` semantics. After swinging head, we read `next->data`. We must see the data the enqueuer stored before its release-store to `next`.\n- The `tail` advancement CAS is a helper/cleanup operation. `relaxed` would be tempting, but `release` is safer — it ensures the node linkage is visible before tail moves forward.\n- Loads of `head`, `tail`, and `next` pointers generally need `acquire` to see the latest linked structure.\n\nThe ABA problem: Thread A reads `head = X`, gets preempted. Thread B dequeues X, dequeues Y, re-enqueues X (same pointer from a free-list). Thread A wakes up, CAS succeeds (head is X again), but `X->next` is now garbage. Solution: tagged pointers — pack a monotonic counter into the unused bits of the pointer.\n\nHere's the full design and implementation:\n\n```c\n/*\n * lockfree_queue.h\n * Michael-Scott lock-free queue with tagged pointers (ABA prevention)\n */\n#ifndef LOCKFREE_QUEUE_H\n#define LOCKFREE_QUEUE_H\n\n#include <stdint.h>\n#include <stdatomic.h>\n#include <stdbool.h>\n#include <stdlib.h>\n#include <string.h>\n\n/* ------------------------------------------------------------------ */\n/*  Tagged pointer: pack a 32-bit tag + 48-bit pointer into 64 bits   */\n/*  On x86-64, user-space pointers use only 48 bits (bits 0-47).     */\n/*  We store the tag in the upper 16 bits.  This gives us 65536       */\n/*  generations before wrap — enough to make ABA astronomically       */\n/*  unlikely in practice.                                             */\n/* ------------------------------------------------------------------ */\n\n/*  We use a struct + union so we can do atomic ops on the uint64.    */\n\ntypedef struct node node_t;\n\nstruct node {\n    void            *data;\n    _Atomic uint64_t next;   /* tagged pointer to next node_t */\n};\n\ntypedef struct {\n    _Atomic uint64_t head;   /* tagged pointer to sentinel */\n    _Atomic uint64_t tail;   /* tagged pointer to last node */\n} lfqueue_t;\n\n/* ---- Tagged-pointer helpers ---- */\n\n#define PTR_MASK  0x0000FFFFFFFFFFFF ULL\n#define TAG_SHIFT 48\n\nstatic inline uint64_t make_tagged(node_t *p, uint16_t tag) {\n    return ((uint64_t)tag << TAG_SHIFT) | ((uint64_t)(uintptr_t)p & PTR_MASK);\n}\n\nstatic inline node_t *get_ptr(uint64_t tagged) {\n    /* Sign-extend bit 47 for canonical x86-64 addresses */\n    uintptr_t raw = (uintptr_t)(tagged & PTR_MASK);\n    /* If bit 47 is set, fill bits 48-63 (kernel addresses — unlikely\n       in user-space, but correct). */\n    if (raw & (1ULL << 47))\n        raw |= ~PTR_MASK;\n    return (node_t *)raw;\n}\n\nstatic inline uint16_t get_tag(uint64_t tagged) {\n    return (uint16_t)(tagged >> TAG_SHIFT);\n}\n\n/* ---- Allocation ---- */\n\nstatic inline node_t *node_alloc(void *data) {\n    node_t *n = (node_t *)aligned_alloc(64, sizeof(node_t)); /* cache-line */\n    n->data = data;\n    atomic_store_explicit(&n->next, make_tagged(NULL, 0), memory_order_relaxed);\n    return n;\n}\n\n/* ---- Init / Destroy ---- */\n\nstatic inline void lfqueue_init(lfqueue_t *q) {\n    node_t *sentinel = node_alloc(NULL);\n    uint64_t tagged  = make_tagged(sentinel, 0);\n    atomic_store_explicit(&q->head, tagged, memory_order_relaxed);\n    atomic_store_explicit(&q->tail, tagged, memory_order_relaxed);\n}\n\nstatic inline void lfqueue_destroy(lfqueue_t *q) {\n    /* Drain remaining nodes */\n    uint64_t cur = atomic_load_explicit(&q->head, memory_order_relaxed);\n    while (get_ptr(cur)) {\n        node_t *n = get_ptr(cur);\n        cur = atomic_load_explicit(&n->next, memory_order_relaxed);\n        free(n);\n    }\n}\n\n/* ------------------------------------------------------------------ */\n/*  Step 2 — Enqueue                                                  */\n/* ------------------------------------------------------------------ */\n/*                                                                    */\n/*  Why this handles ABA:                                             */\n/*  Every CAS target is a tagged pointer.  Each time we swing tail    */\n/*  or link a next pointer, we bump the tag.  Even if a node gets     */\n/*  recycled to the same address, the tag will differ, so the CAS     */\n/*  fails and we retry.                                               */\n/*                                                                    */\n/*  Memory ordering:                                                  */\n/*  1. The CAS on last->next (NULL → new) is acq_rel:                */\n/*     - release: publishes new node's data to future dequeuers.      */\n/*     - acquire: if CAS fails, we need to see the real next ptr      */\n/*       that someone else installed.                                  */\n/*  2. The CAS on q->tail is release: makes the updated tail visible  */\n/*     to other enqueuers so they don't keep helping on stale tail.   */\n/*  3. Loads of tail and next are acquire: we must see the latest     */\n/*     linked-list structure.                                         */\n/* ------------------------------------------------------------------ */\n\nstatic inline void lfqueue_enqueue(lfqueue_t *q, void *data) {\n    node_t  *nd   = node_alloc(data);\n    uint64_t null_tagged = make_tagged(NULL, 0);\n\n    for (;;) {\n        uint64_t tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n        node_t  *last = get_ptr(tail);\n        uint16_t ltag = get_tag(tail);\n\n        uint64_t next = atomic_load_explicit(&last->next, memory_order_acquire);\n        node_t  *succ = get_ptr(next);\n\n        /* Re-read tail to make sure it hasn't changed */\n        if (tail != atomic_load_explicit(&q->tail, memory_order_relaxed))\n            continue;\n\n        if (succ == NULL) {\n            /* tail->next is NULL — try to link our new node */\n            uint64_t desired = make_tagged(nd, get_tag(next) + 1);\n            if (atomic_compare_exchange_weak_explicit(\n                    &last->next, &next, desired,\n                    memory_order_acq_rel,   /* success: publish node */\n                    memory_order_relaxed))   /* failure: just retry  */\n            {\n                /* Linked.  Try to advance tail (best-effort). */\n                uint64_t new_tail = make_tagged(nd, ltag + 1);\n                atomic_compare_exchange_strong_explicit(\n                    &q->tail, &tail, new_tail,\n                    memory_order_release,\n                    memory_order_relaxed);\n                return;\n            }\n        } else {\n            /* tail is lagging — help advance it, then retry */\n            uint64_t new_tail = make_tagged(succ, ltag + 1);\n            atomic_compare_exchange_strong_explicit(\n                &q->tail, &tail, new_tail,\n                memory_order_release,\n                memory_order_relaxed);\n        }\n    }\n}\n\n/* ------------------------------------------------------------------ */\n/*  Step 3 — Dequeue                                                  */\n/* ------------------------------------------------------------------ */\n/*                                                                    */\n/*  Empty-queue handling (non-blocking):                              */\n/*  If head->next is NULL, the queue is empty.  We return false       */\n/*  immediately — no spin, no block.  The caller decides policy       */\n/*  (retry, backoff, do other work).                                  */\n/*                                                                    */\n/*  Memory ordering:                                                  */\n/*  The CAS on q->head is acq_rel:                                   */\n/*  - acquire: after swinging head, we read first->data.  We must    */\n/*    see the data the enqueuer wrote before its release-store.       */\n/*  - release: other dequeuers must see that head has moved so they   */\n/*    don't double-free the sentinel.                                 */\n/* ------------------------------------------------------------------ */\n\nstatic inline bool lfqueue_dequeue(lfqueue_t *q, void **out) {\n    for (;;) {\n        uint64_t head = atomic_load_explicit(&q->head, memory_order_acquire);\n        uint64_t tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n        node_t  *sentinel = get_ptr(head);\n        uint16_t htag     = get_tag(head);\n\n        uint64_t next = atomic_load_explicit(&sentinel->next,\n                                             memory_order_acquire);\n        node_t  *first = get_ptr(next);\n\n        /* Consistency check */\n        if (head != atomic_load_explicit(&q->head, memory_order_relaxed))\n            continue;\n\n        if (first == NULL) {\n            /* Queue is empty — return immediately, no blocking */\n            return false;\n        }\n\n        if (get_ptr(head) == get_ptr(tail)) {\n            /* tail is lagging behind — help advance it */\n            uint64_t new_tail = make_tagged(first, get_tag(tail) + 1);\n            atomic_compare_exchange_strong_explicit(\n                &q->tail, &tail, new_tail,\n                memory_order_release,\n                memory_order_relaxed);\n            continue;\n        }\n\n        /* Read data BEFORE the CAS — after CAS, another thread may free\n           the node (if we added a free-list / hazard pointers). */\n        void *data = first->data;\n\n        uint64_t new_head = make_tagged(first, htag + 1);\n        if (atomic_compare_exchange_weak_explicit(\n                &q->head, &head, new_head,\n                memory_order_acq_rel,\n                memory_order_relaxed))\n        {\n            /* Success — old sentinel is now unreachable.\n               In production, reclaim via hazard pointers or epoch-based\n               reclamation.  For this implementation we just free. */\n            free(sentinel);\n            *out = data;\n            return true;\n        }\n        /* CAS failed — another dequeuer won.  Retry. */\n    }\n}\n\n/* ------------------------------------------------------------------ */\n/*  Step 4 — Batch Dequeue                                            */\n/* ------------------------------------------------------------------ */\n/*                                                                    */\n/*  Strategy: we can't atomically swing head past N nodes in one CAS  */\n/*  (we'd need to walk the chain first, and it could mutate under     */\n/*  us).  Instead we do a \"gather then swing\" approach:               */\n/*                                                                    */\n/*  1. Snapshot head.                                                 */\n/*  2. Walk up to N next-pointers, collecting data.                   */\n/*  3. CAS head from old sentinel to the Nth node (new sentinel).    */\n/*  4. If CAS fails, discard and retry — another thread mutated head. */\n/*                                                                    */\n/*  This IS atomic from the queue's perspective: the single CAS       */\n/*  either moves head past all N nodes or does nothing.               */\n/*                                                                    */\n/*  Performance analysis:                                             */\n/*  - Amortises CAS cost: 1 CAS per N items instead of 1 per item.   */\n/*  - Reduces head contention proportionally to batch size.           */\n/*  - Downside: on CAS failure we wasted O(N) pointer chasing.       */\n/*    In high-contention scenarios, small batches (4-8) hit the       */\n/*    sweet spot.  Under low contention, larger batches (32-64)       */\n/*    amortise better.                                                */\n/*  - Cache behaviour: the chain walk is pointer-chasing (bad for     */\n/*    prefetcher), but we'd pay that cost in single-dequeue too.      */\n/*    Batching actually helps because we free nodes in bulk,          */\n/*    reducing allocator lock contention.                             */\n/* ------------------------------------------------------------------ */\n\nstatic inline size_t lfqueue_dequeue_batch(lfqueue_t *q,\n                                           void **out_buf,\n                                           size_t max_n)\n{\n    if (max_n == 0) return 0;\n\n    for (;;) {\n        uint64_t head = atomic_load_explicit(&q->head, memory_order_acquire);\n        uint64_t tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n        node_t  *sentinel = get_ptr(head);\n        uint16_t htag     = get_tag(head);\n\n        /* Consistency check */\n        if (head != atomic_load_explicit(&q->head, memory_order_relaxed))\n            continue;\n\n        uint64_t cur_tagged = atomic_load_explicit(&sentinel->next,\n                                                   memory_order_acquire);\n        node_t *cur = get_ptr(cur_tagged);\n\n        if (cur == NULL)\n            return 0;   /* empty */\n\n        /* If tail is lagging, help it first */\n        if (get_ptr(head) == get_ptr(tail)) {\n            uint64_t new_tail = make_tagged(cur, get_tag(tail) + 1);\n            atomic_compare_exchange_strong_explicit(\n                &q->tail, &tail, new_tail,\n                memory_order_release, memory_order_relaxed);\n            continue;\n        }\n\n        /* Walk up to max_n nodes, collecting data and node pointers */\n        node_t *nodes_to_free[max_n + 1]; /* +1 for old sentinel */\n        size_t  count = 0;\n        node_t *walk  = cur;\n        node_t *prev  = sentinel;\n\n        nodes_to_free[0] = sentinel;  /* old sentinel will be freed */\n\n        while (walk != NULL && count < max_n) {\n            out_buf[count] = walk->data;\n            nodes_to_free[count + 1] = walk; /* might free if we retry */\n            count++;\n            prev = walk;\n\n            uint64_t wn = atomic_load_explicit(&walk->next,\n                                               memory_order_acquire);\n            walk = get_ptr(wn);\n        }\n\n        /* 'prev' is the last node we consumed — it becomes the new sentinel.\n           We must NOT free it; it's the new dummy node. */\n\n        /* CAS head: old sentinel → prev (new sentinel) */\n        uint64_t new_head = make_tagged(prev, htag + 1);\n        if (atomic_compare_exchange_strong_explicit(\n                &q->head, &head, new_head,\n                memory_order_acq_rel,\n                memory_order_relaxed))\n        {\n            /* Success — free old sentinel and all consumed nodes\n               EXCEPT prev (the new sentinel). */\n            free(sentinel);\n            for (size_t i = 0; i < count - 1; i++) {\n                /* nodes_to_free[i+1] is the (i+1)th consumed node.\n                   The last consumed node (index count) is prev — skip it. */\n                free(nodes_to_free[i + 1]);\n            }\n            /* prev (= nodes_to_free[count]) is the new sentinel — don't free */\n            return count;\n        }\n        /* CAS failed — discard collected data, retry from scratch */\n    }\n}\n\n#endif /* LOCKFREE_QUEUE_H */\n```\n\n## Step 5: Stress Test — 8 Producers, 4 Consumers, 1M Operations, Data-Loss Verification\n\nThe verification strategy: each producer enqueues values with an embedded producer-ID and sequence number. After all threads finish, we verify that every sequence number from every producer was consumed exactly once.\n\n```c\n/*\n * stress_test.c\n * Compile: gcc -std=c11 -O2 -pthread -o stress_test stress_test.c\n */\n#include <stdio.h>\n#include <stdlib.h>\n#include <pthread.h>\n#include <stdatomic.h>\n#include <assert.h>\n\n#include \"lockfree_queue.h\"\n\n#define NUM_PRODUCERS   8\n#define NUM_CONSUMERS   4\n#define OPS_PER_PRODUCER 125000   /* 8 * 125000 = 1,000,000 total */\n#define TOTAL_OPS       (NUM_PRODUCERS * OPS_PER_PRODUCER)\n\n/* We encode (producer_id, sequence) into a single uintptr_t:\n   upper 8 bits = producer_id, lower 56 bits = sequence.\n   This avoids any heap allocation per item. */\n\n#define ENCODE(pid, seq) ((void *)(((uintptr_t)(pid) << 56) | (uintptr_t)(seq)))\n#define DECODE_PID(v)    ((int)((uintptr_t)(v) >> 56))\n#define DECODE_SEQ(v)    ((uintptr_t)(v) & 0x00FFFFFFFFFFFFFFULL)\n\nstatic lfqueue_t        queue;\nstatic _Atomic uint64_t total_dequeued = 0;\n\n/* Per-consumer: bitmap of seen sequences per producer.\n   After join, we merge and verify. */\ntypedef struct {\n    int id;\n    /* Dynamically allocated: seen[producer][seq] */\n    uint8_t *seen[NUM_PRODUCERS];\n    size_t   count;\n} consumer_ctx_t;\n\n/* ---- Producer thread ---- */\nstatic void *producer_fn(void *arg) {\n    int pid = (int)(intptr_t)arg;\n    for (uintptr_t seq = 1; seq <= OPS_PER_PRODUCER; seq++) {\n        lfqueue_enqueue(&queue, ENCODE(pid, seq));\n    }\n    return NULL;\n}\n\n/* ---- Consumer thread ---- */\nstatic void *consumer_fn(void *arg) {\n    consumer_ctx_t *ctx = (consumer_ctx_t *)arg;\n    for (int p = 0; p < NUM_PRODUCERS; p++) {\n        ctx->seen[p] = (uint8_t *)calloc(OPS_PER_PRODUCER + 1, 1);\n    }\n    ctx->count = 0;\n\n    while (atomic_load_explicit(&total_dequeued, memory_order_relaxed)\n           < TOTAL_OPS)\n    {\n        void *data = NULL;\n\n        /* Try batch dequeue first (up to 16 at a time) */\n        void  *batch[16];\n        size_t got = lfqueue_dequeue_batch(&queue, batch, 16);\n\n        if (got > 0) {\n            for (size_t i = 0; i < got; i++) {\n                int       pid = DECODE_PID(batch[i]);\n                uintptr_t seq = DECODE_SEQ(batch[i]);\n                assert(pid >= 0 && pid < NUM_PRODUCERS);\n                assert(seq >= 1 && seq <= OPS_PER_PRODUCER);\n                ctx->seen[pid][seq]++;\n                ctx->count++;\n            }\n            atomic_fetch_add_explicit(&total_dequeued, got,\n                                      memory_order_relaxed);\n        } else if (lfqueue_dequeue(&queue, &data)) {\n            /* Fallback to single dequeue */\n            int       pid = DECODE_PID(data);\n            uintptr_t seq = DECODE_SEQ(data);\n            assert(pid >= 0 && pid < NUM_PRODUCERS);\n            assert(seq >= 1 && seq <= OPS_PER_PRODUCER);\n            ctx->seen[pid][seq]++;\n            ctx->count++;\n            atomic_fetch_add_explicit(&total_dequeued, 1,\n                                      memory_order_relaxed);\n        } else {\n            /* Spin-yield to avoid burning CPU on empty queue */\n            #ifdef __x86_64__\n            __asm__ volatile(\"pause\");\n            #endif\n        }\n    }\n\n    /* Drain any remaining items (race: counter hit limit but items\n       were enqueued between our last check and now) */\n    void *data;\n    while (lfqueue_dequeue(&queue, &data)) {\n        int       pid = DECODE_PID(data);\n        uintptr_t seq = DECODE_SEQ(data);\n        ctx->seen[pid][seq]++;\n        ctx->count++;\n        atomic_fetch_add_explicit(&total_dequeued, 1,\n                                  memory_order_relaxed);\n    }\n\n    return NULL;\n}\n\n/* ---- Main ---- */\nint main(void) {\n    printf(\"Lock-free queue stress test\\n\");\n    printf(\"  %d producers × %d ops = %d total\\n\",\n           NUM_PRODUCERS, OPS_PER_PRODUCER, TOTAL_OPS);\n    printf(\"  %d consumers (batch + single dequeue)\\n\\n\", NUM_CONSUMERS);\n\n    lfqueue_init(&queue);\n\n    pthread_t producers[NUM_PRODUCERS];\n    pthread_t consumers[NUM_CONSUMERS];\n    consumer_ctx_t con_ctx[NUM_CONSUMERS];\n\n    /* Start consumers first so they're ready */\n    for (int i = 0; i < NUM_CONSUMERS; i++) {\n        con_ctx[i].id = i;\n        pthread_create(&consumers[i], NULL, consumer_fn, &con_ctx[i]);\n    }\n\n    /* Start producers */\n    for (int i = 0; i < NUM_PRODUCERS; i++) {\n        pthread_create(&producers[i], NULL, producer_fn,\n                       (void *)(intptr_t)i);\n    }\n\n    /* Join producers */\n    for (int i = 0; i < NUM_PRODUCERS; i++)\n        pthread_join(producers[i], NULL);\n    printf(\"All producers finished.\\n\");\n\n    /* Join consumers */\n    for (int i = 0; i < NUM_CONSUMERS; i++)\n        pthread_join(consumers[i], NULL);\n    printf(\"All consumers finished.\\n\");\n\n    /* ---- Verification ---- */\n    printf(\"\\nVerifying data integrity...\\n\");\n\n    size_t total_consumed = 0;\n    int    errors = 0;\n\n    for (int p = 0; p < NUM_PRODUCERS; p++) {\n        for (uintptr_t seq = 1; seq <= OPS_PER_PRODUCER; seq++) {\n            /* Sum across all consumers */\n            int times_seen = 0;\n            for (int c = 0; c < NUM_CONSUMERS; c++) {\n                times_seen += con_ctx[c].seen[p][seq];\n            }\n            if (times_seen == 0) {\n                if (errors < 10)\n                    printf(\"  LOST: producer %d, seq %lu\\n\", p,\n                           (unsigned long)seq);\n                errors++;\n            } else if (times_seen > 1) {\n                if (errors < 10)\n                    printf(\"  DUPLICATE: producer %d, seq %lu (×%d)\\n\",\n                           p, (unsigned long)seq, times_seen);\n                errors++;\n            }\n            total_consumed += times_seen;\n        }\n    }\n\n    for (int c = 0; c < NUM_CONSUMERS; c++) {\n        printf(\"  Consumer %d dequeued %zu items\\n\", c, con_ctx[c].count);\n        for (int p = 0; p < NUM_PRODUCERS; p++)\n            free(con_ctx[c].seen[p]);\n    }\n\n    printf(\"\\nTotal enqueued:  %d\\n\", TOTAL_OPS);\n    printf(\"Total consumed:  %zu\\n\", total_consumed);\n    printf(\"Errors:          %d\\n\", errors);\n\n    if (errors == 0 && total_consumed == TOTAL_OPS) {\n        printf(\"\\n=== ALL 1,000,000 ITEMS ACCOUNTED FOR — TEST PASSED ===\\n\");\n    } else {\n        printf(\"\\n=== TEST FAILED ===\\n\");\n        return 1;\n    }\n\n    lfqueue_destroy(&queue);\n    return 0;\n}\n```\n\n---\n\n## Summary of Key Design Decisions\n\n| Concern | Solution |\n|---|---|\n| ABA problem | 16-bit tag in upper pointer bits; tag incremented on every CAS |\n| Memory ordering | `acq_rel` on structural CAS ops; `acquire` on loads; `release` on tail advancement |\n| Empty queue | `dequeue` returns `false` immediately — caller chooses backoff policy |\n| Batch dequeue | Walk N nodes, single CAS to swing head; amortises contention, O(1) CAS per batch |\n| Data-loss verification | Encode `(producer_id, seq)` in pointer; per-consumer bitmaps merged post-join; check every seq seen exactly once |\n| Memory reclamation | Simple `free()` here; production code needs hazard pointers or epoch-based reclamation to avoid use-after-free races |\n\nThe 16-bit tag gives 65536 generations. For the tag to wrap and cause a real ABA, a thread would need to be preempted while 65536 enqueue/dequeue cycles recycle the exact same address — practically impossible on modern systems, especially with ASLR and `malloc` entropy. For paranoid correctness, double-width CAS (`cmpxchg16b`) with a 64-bit counter eliminates it entirely."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1321,
+        "completion_tokens": 7640,
+        "total_tokens": 8961,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "id": "2026-04-08T04-45-52-541Z_0049",
+  "timestamp": "2026-04-08T04:47:03.364Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "374",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 374,
+    "model": "claude-opus-4-6-thinking",
+    "stream": false,
+    "message_count": 2,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "system",
+        "content_length": 80,
+        "content_preview": "You are an expert systems programmer. Provide thorough, well-reasoned responses.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "user",
+        "content_length": 118,
+        "content_preview": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analy",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-thinking",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are an expert systems programmer. Provide thorough, well-reasoned responses."
+        },
+        {
+          "role": "user",
+          "content": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analyze the trade-offs."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=86400",
+      "cache-control": "no-cache",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "9e8ea0052b4d4601-EWR",
+      "content-length": "15954",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 04:47:02 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=47304000; includeSubDomains",
+      "vary": "Accept-Encoding",
+      "via": "1.1 Caddy",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408044552792904481uMNKu6ok",
+      "x-powered-by": "Express",
+      "x-xss-protection": "1; mode=block",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 13897,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 1073,
+        "completion_tokens": 4704,
+        "total_tokens": 5777,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_08331a0b10fa4c9dacda364af2701e41",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775623622,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "\n\n<thinking>\nThe user wants a design for a lock-free concurrent hash map in C++. This is a deep systems programming topic. Let me provide a thorough analysis of the data structures, algorithms, and trade-offs involved.\n</thinking>\n\nThis is a great systems design challenge. Let me walk through the full design space.\n\n## Core Architecture\n\nThe fundamental approach is a hash table of buckets, where each bucket is a lock-free linked list (Harris-style or similar). The key insight: you can't make a monolithic hash table lock-free, but you *can* compose lock-free primitives.\n\n```\n┌─────────────────────────────────────────────┐\n│  Bucket Array (std::atomic<Node*>[N])       │\n├─────┬─────┬─────┬─────┬─────┬─────┬────────┤\n│  0  │  1  │  2  │  3  │ ... │ N-2 │  N-1   │\n└──┬──┴──┬──┴─────┴──┬──┴─────┴─────┴────────┘\n   │     │           │\n   ▼     ▼           ▼\n [K,V]  [K,V]      [K,V]\n   │     │           │\n   ▼     ▼           ▼\n [K,V]  null       [K,V]\n   │                 │\n   ▼                 ▼\n  null              null\n```\n\n## The Implementation\n\n```cpp\n#include <atomic>\n#include <cstdint>\n#include <functional>\n#include <optional>\n#include <memory>\n#include <vector>\n#include <cassert>\n#include <thread>\n\n// ─── Epoch-Based Reclamation (simplified) ───\n// You CANNOT use delete/free directly in lock-free structures.\n// A reader might still hold a pointer you're about to free.\n// Epoch-based reclamation solves this.\n\nclass EpochManager {\n    static constexpr int MAX_THREADS = 128;\n    static constexpr int EPOCH_COUNT = 3;\n\n    struct alignas(64) ThreadEntry {  // cache-line aligned to avoid false sharing\n        std::atomic<uint64_t> local_epoch{0};\n        std::atomic<bool> active{false};\n        // Per-thread garbage lists, one per epoch\n        std::vector<void*> garbage[EPOCH_COUNT];\n    };\n\n    std::atomic<uint64_t> global_epoch_{0};\n    ThreadEntry threads_[MAX_THREADS];\n\npublic:\n    // Each thread calls this on entry to a lock-free operation\n    void enter(int tid) {\n        threads_[tid].active.store(true, std::memory_order_relaxed);\n        threads_[tid].local_epoch.store(\n            global_epoch_.load(std::memory_order_acquire),\n            std::memory_order_release\n        );\n    }\n\n    // Each thread calls this on exit\n    void leave(int tid) {\n        threads_[tid].active.store(false, std::memory_order_release);\n    }\n\n    void retire(int tid, void* ptr) {\n        uint64_t epoch = global_epoch_.load(std::memory_order_relaxed);\n        threads_[tid].garbage[epoch % EPOCH_COUNT].push_back(ptr);\n        try_advance(tid);\n    }\n\nprivate:\n    void try_advance(int tid) {\n        uint64_t cur = global_epoch_.load(std::memory_order_acquire);\n        // Check if all active threads have caught up\n        for (int i = 0; i < MAX_THREADS; ++i) {\n            if (threads_[i].active.load(std::memory_order_acquire)) {\n                if (threads_[i].local_epoch.load(std::memory_order_acquire) < cur)\n                    return;  // someone is lagging\n            }\n        }\n        // Safe to advance\n        if (global_epoch_.compare_exchange_strong(cur, cur + 1,\n                std::memory_order_acq_rel)) {\n            // Reclaim garbage from 2 epochs ago (safe: no thread can be there)\n            uint64_t safe = (cur + 1) % EPOCH_COUNT;\n            // In production: iterate all threads' garbage[safe] and free\n            auto& g = threads_[tid].garbage[safe];\n            for (void* p : g) { ::operator delete(p); }\n            g.clear();\n        }\n    }\n};\n\nstatic EpochManager g_epoch;\nstatic thread_local int t_tid = -1;\n\n// RAII guard for epoch entry/exit\nstruct EpochGuard {\n    int tid;\n    EpochGuard(int t) : tid(t) { g_epoch.enter(tid); }\n    ~EpochGuard() { g_epoch.leave(tid); }\n};\n\n\n// ─── Lock-Free Linked List (Harris-Michael style) ───\n// The core trick: use the LSB of the `next` pointer as a \"logically deleted\" mark.\n// Delete = mark + physical unlink. This is what makes it linearizable.\n\ntemplate <typename K, typename V>\nstruct Node {\n    const K key;\n    std::atomic<V> value;\n    std::atomic<uintptr_t> next;  // low bit = mark\n\n    Node(K k, V v) : key(std::move(k)), value(std::move(v)), next(0) {}\n};\n\ntemplate <typename K, typename V>\nclass LockFreeList {\n    using NodeT = Node<K, V>;\n\n    // Pointer tagging helpers\n    static uintptr_t mark(NodeT* p)    { return reinterpret_cast<uintptr_t>(p) | 1; }\n    static NodeT* unmark(uintptr_t p)  { return reinterpret_cast<NodeT*>(p & ~uintptr_t(1)); }\n    static bool is_marked(uintptr_t p) { return p & 1; }\n\n    std::atomic<uintptr_t> head_{0};  // head pointer (never marked)\n\n    // Find node with given key. Returns predecessor and current.\n    // Physically unlinks marked nodes encountered during traversal.\n    // This is the Harris \"find\" — the heart of the algorithm.\n    bool find(const K& key, std::atomic<uintptr_t>*& prev, NodeT*& curr) {\n    retry:\n        prev = &head_;\n        uintptr_t prev_val = prev->load(std::memory_order_acquire);\n        curr = unmark(prev_val);\n\n        while (curr != nullptr) {\n            uintptr_t next_val = curr->next.load(std::memory_order_acquire);\n            NodeT* next = unmark(next_val);\n\n            if (is_marked(next_val)) {\n                // curr is logically deleted — try to physically unlink it\n                uintptr_t expected = reinterpret_cast<uintptr_t>(curr);\n                if (!prev->compare_exchange_strong(expected,\n                        reinterpret_cast<uintptr_t>(next),\n                        std::memory_order_acq_rel))\n                    goto retry;  // list changed under us, start over\n                // Successfully unlinked — retire curr for later reclamation\n                g_epoch.retire(t_tid, curr);\n                curr = next;\n            } else {\n                if (curr->key == key) return true;\n                if (curr->key > key)  return false;  // sorted list, won't find it\n                prev = &curr->next;\n                curr = next;\n            }\n        }\n        return false;\n    }\n\npublic:\n    bool insert(const K& key, const V& value) {\n        NodeT* node = new NodeT(key, value);\n        while (true) {\n            std::atomic<uintptr_t>* prev;\n            NodeT* curr;\n            if (find(key, prev, curr)) {\n                delete node;  // key already exists\n                return false;\n            }\n            node->next.store(reinterpret_cast<uintptr_t>(curr),\n                             std::memory_order_relaxed);\n            uintptr_t expected = reinterpret_cast<uintptr_t>(curr);\n            if (prev->compare_exchange_strong(expected,\n                    reinterpret_cast<uintptr_t>(node),\n                    std::memory_order_acq_rel))\n                return true;\n            // CAS failed — another thread modified the list, retry\n        }\n    }\n\n    std::optional<V> lookup(const K& key) {\n        std::atomic<uintptr_t>* prev;\n        NodeT* curr;\n        if (find(key, prev, curr))\n            return curr->value.load(std::memory_order_acquire);\n        return std::nullopt;\n    }\n\n    bool update(const K& key, const V& value) {\n        std::atomic<uintptr_t>* prev;\n        NodeT* curr;\n        if (find(key, prev, curr)) {\n            curr->value.store(value, std::memory_order_release);\n            return true;\n        }\n        return false;\n    }\n\n    bool remove(const K& key) {\n        while (true) {\n            std::atomic<uintptr_t>* prev;\n            NodeT* curr;\n            if (!find(key, prev, curr))\n                return false;  // not found\n\n            uintptr_t next_val = curr->next.load(std::memory_order_acquire);\n            if (is_marked(next_val))\n                continue;  // already being deleted\n\n            // Step 1: logically delete by marking the next pointer\n            if (!curr->next.compare_exchange_strong(next_val, mark(unmark(next_val)),\n                    std::memory_order_acq_rel))\n                continue;  // someone else modified it, retry\n\n            // Step 2: physically unlink (best-effort; find() also does this)\n            uintptr_t expected = reinterpret_cast<uintptr_t>(curr);\n            if (prev->compare_exchange_strong(expected,\n                    reinterpret_cast<uintptr_t>(unmark(next_val)),\n                    std::memory_order_acq_rel)) {\n                g_epoch.retire(t_tid, curr);\n            }\n            // Even if physical unlink fails, the node IS logically deleted.\n            // A future find() traversal will clean it up.\n            return true;\n        }\n    }\n};\n\n\n// ─── The Concurrent Hash Map ───\n\ntemplate <typename K, typename V, typename Hash = std::hash<K>>\nclass ConcurrentHashMap {\n    static constexpr size_t INITIAL_BUCKETS = 1024;\n\n    struct BucketArray {\n        size_t size;\n        std::unique_ptr<LockFreeList<K, V>[]> buckets;\n\n        BucketArray(size_t n) : size(n), buckets(new LockFreeList<K, V>[n]) {}\n    };\n\n    std::atomic<BucketArray*> table_;\n    std::atomic<size_t> count_{0};\n    Hash hasher_;\n\n    size_t bucket_for(const K& key) {\n        auto* t = table_.load(std::memory_order_acquire);\n        return hasher_(key) % t->size;\n    }\n\npublic:\n    ConcurrentHashMap() {\n        table_.store(new BucketArray(INITIAL_BUCKETS), std::memory_order_relaxed);\n    }\n\n    bool insert(const K& key, const V& value) {\n        EpochGuard eg(t_tid);\n        auto* t = table_.load(std::memory_order_acquire);\n        size_t idx = hasher_(key) % t->size;\n        bool ok = t->buckets[idx].insert(key, value);\n        if (ok) count_.fetch_add(1, std::memory_order_relaxed);\n        return ok;\n    }\n\n    std::optional<V> get(const K& key) {\n        EpochGuard eg(t_tid);\n        auto* t = table_.load(std::memory_order_acquire);\n        size_t idx = hasher_(key) % t->size;\n        return t->buckets[idx].lookup(key);\n    }\n\n    bool update(const K& key, const V& value) {\n        EpochGuard eg(t_tid);\n        auto* t = table_.load(std::memory_order_acquire);\n        size_t idx = hasher_(key) % t->size;\n        return t->buckets[idx].update(key, value);\n    }\n\n    bool remove(const K& key) {\n        EpochGuard eg(t_tid);\n        auto* t = table_.load(std::memory_order_acquire);\n        size_t idx = hasher_(key) % t->size;\n        bool ok = t->buckets[idx].remove(key);\n        if (ok) count_.fetch_sub(1, std::memory_order_relaxed);\n        return ok;\n    }\n\n    size_t size() const { return count_.load(std::memory_order_relaxed); }\n};\n```\n\n## Why These Specific Algorithms\n\n**Harris-Michael linked list** — The two-phase delete (mark then unlink) is what gives us linearizability without locks. The mark bit is stolen from the pointer, which is why nodes must be at least 2-byte aligned (they always are on modern allocators).\n\n**Epoch-based reclamation** — The ABA problem and use-after-free are the two killers in lock-free programming. You can't just `delete` a node after unlinking it because another thread might be reading it right now. Epochs give you a safe \"grace period.\" Alternatives:\n\n| Reclamation Scheme | Pros | Cons |\n|---|---|---|\n| Epoch-based (used here) | Simple, fast, amortized O(1) | Stalled thread blocks all reclamation |\n| Hazard pointers | Per-pointer protection, no stall problem | Higher overhead per access (memory fence) |\n| RCU | Near-zero read overhead | Write-side is expensive, complex API |\n| Reference counting | Intuitive | `atomic<shared_ptr>` is slow, contention on refcount |\n\n## Trade-off Analysis\n\n**Lock-free vs. lock-based (e.g., striped locks)**\n\n- Lock-free guarantees system-wide progress even if a thread is preempted mid-operation. Striped locks don't.\n- But lock-free is *not* necessarily faster. Under low contention, a `std::mutex` per stripe can outperform CAS retry loops because CAS failures waste work and pollute cache lines.\n- Lock-free shines under high contention and when threads can be preempted (e.g., oversubscribed systems, mixed real-time workloads).\n\n**Sorted vs. unsorted bucket lists**\n\nThe code above uses sorted lists. This means `find()` can stop early (key > target), but insertion must find the right position. For unsorted lists, insert is O(1) (prepend) but lookup is always O(n). Sorted is better when chains are long.\n\n**Fixed bucket count vs. resizing**\n\nResizing a lock-free hash map is *hard*. The standard approach (split-ordered lists, as in Shalev & Shavit 2006) uses a single global lock-free list with bucket pointers into it, allowing incremental migration. The implementation above uses a fixed bucket array for simplicity. In production, you'd either:\n1. Over-provision buckets (simple, wastes memory)\n2. Implement split-ordered lists (complex, elegant)\n3. Use a \"freeze-copy-swap\" approach with RCU for the table pointer (practical compromise)\n\n**Memory ordering choices**\n\nEvery `memory_order` in the code above is deliberate:\n- `acquire` on loads that read a pointer we'll dereference\n- `release` on stores that publish a new node\n- `acq_rel` on CAS operations that both read and publish\n- `relaxed` on the count (approximate is fine)\n\nUsing `seq_cst` everywhere would be correct but unnecessarily slow — it forces full memory barriers on x86 and is even more expensive on ARM/POWER.\n\n**What this design does NOT handle well**\n\n- Iteration (snapshot semantics are expensive without a global lock)\n- Resize (as discussed)\n- Large value types (the `atomic<V>` requires V to be trivially copyable and small enough for atomic ops — typically ≤ 8 bytes; for larger values, store `atomic<V*>` and manage lifetime)\n- `insert_or_update` atomically (would need a combined operation in the list)\n\nFor production use, I'd point you toward `libcds` (Concurrent Data Structures library) or `folly::ConcurrentHashMap` which handles all these edge cases. But the design above captures the essential ideas: Harris lists for per-bucket lock-freedom, pointer marking for logical deletion, and epoch reclamation for safe memory management."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1073,
+        "completion_tokens": 4704,
+        "total_tokens": 5777,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

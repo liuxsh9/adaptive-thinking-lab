@@ -1,0 +1,346 @@
+[
+  {
+    "name": "A1_baseline",
+    "model": "claude-opus-4-6-thinking",
+    "description": "Baseline: -thinking, 默认history",
+    "history_mode": "baseline",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": true,
+        "reasoning_length": 434,
+        "content_length": 13567
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 13054
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 4,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 25415
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      }
+    ],
+    "rate": "1/5",
+    "pct": 20,
+    "total_reasoning": 434
+  },
+  {
+    "name": "A2_high_baseline",
+    "model": "claude-opus-4-6-high",
+    "description": "Baseline: -high, 默认history",
+    "history_mode": "baseline",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": true,
+        "reasoning_length": 2251,
+        "content_length": 6754
+      },
+      {
+        "turn": 2,
+        "has_reasoning": true,
+        "reasoning_length": 253,
+        "content_length": 13835
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 4,
+        "has_reasoning": true,
+        "reasoning_length": 24339,
+        "content_length": 2
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      }
+    ],
+    "rate": "3/5",
+    "pct": 60,
+    "total_reasoning": 26843
+  },
+  {
+    "name": "B1_fake_first_turn",
+    "model": "claude-opus-4-6-thinking",
+    "description": "每轮伪装成'新对话的第一轮': 把整个历史拼接成user msg",
+    "history_mode": "flatten",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 4,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      }
+    ],
+    "rate": "0/5",
+    "pct": 0,
+    "total_reasoning": 0
+  },
+  {
+    "name": "C1_force_system",
+    "model": "claude-opus-4-6-thinking",
+    "description": "强制 reasoning 系统提示",
+    "history_mode": "baseline",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 4,
+        "has_reasoning": true,
+        "reasoning_length": 377,
+        "content_length": 12104
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      }
+    ],
+    "rate": "1/5",
+    "pct": 20,
+    "total_reasoning": 377
+  },
+  {
+    "name": "D1_embed_thinking",
+    "model": "claude-opus-4-6-thinking",
+    "description": "embed history + -thinking 变体",
+    "history_mode": "embed",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 4,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 10012
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 9764
+      }
+    ],
+    "rate": "0/5",
+    "pct": 0,
+    "total_reasoning": 0
+  },
+  {
+    "name": "D2_embed_high",
+    "model": "claude-opus-4-6-high",
+    "description": "embed history + -high 变体",
+    "history_mode": "embed",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": true,
+        "reasoning_length": 3958,
+        "content_length": 9604
+      },
+      {
+        "turn": 2,
+        "has_reasoning": true,
+        "reasoning_length": 1478,
+        "content_length": 14547
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 12890
+      },
+      {
+        "turn": 4,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 0
+      }
+    ],
+    "rate": "2/5",
+    "pct": 40,
+    "total_reasoning": 5436
+  },
+  {
+    "name": "E1_temp0",
+    "model": "claude-opus-4-6-thinking",
+    "description": "Temperature=0 (deterministic)",
+    "history_mode": "baseline",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": true,
+        "reasoning_length": 1426,
+        "content_length": 7871
+      },
+      {
+        "turn": 2,
+        "has_reasoning": true,
+        "reasoning_length": 1827,
+        "content_length": 11514
+      },
+      {
+        "turn": 3,
+        "has_reasoning": true,
+        "reasoning_length": 1826,
+        "content_length": 13179
+      },
+      {
+        "turn": 4,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 15654
+      },
+      {
+        "turn": 5,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 19353
+      }
+    ],
+    "rate": "3/5",
+    "pct": 60,
+    "total_reasoning": 5079
+  },
+  {
+    "name": "E2_temp1",
+    "model": "claude-opus-4-6-thinking",
+    "description": "Temperature=1.0 (high creativity)",
+    "history_mode": "baseline",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": true,
+        "reasoning_length": 1394,
+        "content_length": 9423
+      },
+      {
+        "turn": 2,
+        "has_reasoning": true,
+        "reasoning_length": 861,
+        "content_length": 13861
+      },
+      {
+        "turn": 3,
+        "has_reasoning": true,
+        "reasoning_length": 214,
+        "content_length": 15181
+      },
+      {
+        "turn": 4,
+        "has_reasoning": true,
+        "reasoning_length": 3620,
+        "content_length": 11641
+      },
+      {
+        "turn": 5,
+        "has_reasoning": true,
+        "reasoning_length": 2333,
+        "content_length": 14745
+      }
+    ],
+    "rate": "5/5",
+    "pct": 100,
+    "total_reasoning": 8422
+  },
+  {
+    "name": "F1_single_turn_flattened",
+    "description": "所有5步拼接成单轮超长prompt",
+    "model": "claude-opus-4-6-thinking",
+    "turns": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0,
+        "content_length": 23415
+      }
+    ],
+    "rate": "0/1",
+    "pct": 0,
+    "total_reasoning": 0
+  }
+]

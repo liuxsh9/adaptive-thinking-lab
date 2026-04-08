@@ -1,0 +1,34 @@
+{
+  "per_turn_injection": [
+    {
+      "turn": 1,
+      "has_reasoning": false,
+      "reasoning_length": 0,
+      "content_length": 5721
+    },
+    {
+      "turn": 2,
+      "has_reasoning": false,
+      "reasoning_length": 0,
+      "content_length": 16086
+    },
+    {
+      "turn": 3,
+      "has_reasoning": true,
+      "reasoning_length": 2014,
+      "content_length": 15539
+    },
+    {
+      "turn": 4,
+      "has_reasoning": false,
+      "reasoning_length": 0,
+      "content_length": 16633
+    },
+    {
+      "turn": 5,
+      "has_reasoning": true,
+      "reasoning_length": 943,
+      "content_length": 13533
+    }
+  ]
+}

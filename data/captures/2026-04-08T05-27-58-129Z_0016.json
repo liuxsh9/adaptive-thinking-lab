@@ -1,0 +1,73 @@
+{
+  "id": "2026-04-08T05-27-58-129Z_0016",
+  "timestamp": "2026-04-08T05:28:01.883Z",
+  "request": {
+    "method": "POST",
+    "url": "/v1/messages",
+    "headers": {
+      "host": "127.0.0.1:4010",
+      "user-agent": "curl/8.7.1",
+      "accept": "*/*",
+      "x-api-key": "sk-REDACTED",
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      "content-length": "210"
+    },
+    "body_length": 210,
+    "model": "claude-opus-4-6-thinking",
+    "message_count": 1,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 37,
+        "content_preview": "What is 127 * 43? Think step by step.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-thinking",
+      "max_tokens": 4096,
+      "system": [
+        {
+          "type": "text",
+          "text": "Think carefully."
+        }
+      ],
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is 127 * 43? Think step by step."
+        }
+      ]
+    }
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "x-oneapi-request-id": "202604080527582343616318268d9d6ergSvWSx",
+      "date": "Wed, 08 Apr 2026 05:28:01 GMT",
+      "content-length": "420"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": false,
+      "content_length": 0,
+      "model": "",
+      "usage": null
+    },
+    "body": {
+      "error": {
+        "type": "<nil>",
+        "message": "InvokeModel: operation error Bedrock Runtime: InvokeModel, exceeded maximum number of attempts, 3, https response error StatusCode: 429, RequestID: 1a87395a-f621-47e0-b68a-54b8432dafde, ThrottlingException: Too many tokens, please wait before trying again. (request id: 20260408052800752703545grto2fuz) (request id: 202604080527582343616318268d9d6ergSvWSx)"
+      },
+      "type": "error"
+    }
+  }
+}

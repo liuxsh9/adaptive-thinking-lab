@@ -1,0 +1,156 @@
+{
+  "id": "2026-04-08T05-37-27-202Z_0023",
+  "timestamp": "2026-04-08T05:38:38.341Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "7826",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 7826,
+    "model": "claude-opus-4-6-high",
+    "stream": false,
+    "message_count": 3,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 106,
+        "content_preview": "Design a lock-free concurrent queue in C using compare-and-swap. Explain the memory ordering require",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "assistant",
+        "content_length": 6754,
+        "content_preview": "This is the Michael-Scott lock-free queue, the canonical design for this problem. It uses a sentinel",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 2,
+        "role": "user",
+        "content_length": 84,
+        "content_preview": "Implement the enqueue operation with proper memory barriers. Handle the ABA problem.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-high",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Design a lock-free concurrent queue in C using compare-and-swap. Explain the memory ordering requirements."
+        },
+        {
+          "role": "assistant",
+          "content": "This is the Michael-Scott lock-free queue, the canonical design for this problem. It uses a sentinel node, tagged pointers for ABA prevention, and C11 atomics.\n\n```c\n#include <stdatomic.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\ntypedef struct node {\n    void            *data;\n    _Atomic(struct node *) next;\n} node_t;\n\n/* Tagged pointer: pack a counter with the pointer to prevent ABA. */\ntypedef struct {\n    node_t   *ptr;\n    uintptr_t tag;\n} tagged_ptr_t;\n\ntypedef _Atomic(tagged_ptr_t) atomic_tagged_ptr;\n\ntypedef struct {\n    atomic_tagged_ptr head;\n    atomic_tagged_ptr tail;\n} queue_t;\n\nstatic node_t *node_new(void *data) {\n    node_t *n = aligned_alloc(_Alignof(node_t), sizeof(node_t));\n    n->data = data;\n    atomic_store_explicit(&n->next, NULL, memory_order_relaxed);\n    return n;\n}\n\nvoid queue_init(queue_t *q) {\n    node_t *sentinel = node_new(NULL);\n    tagged_ptr_t tp = { .ptr = sentinel, .tag = 0 };\n    atomic_store_explicit(&q->head, tp, memory_order_relaxed);\n    atomic_store_explicit(&q->tail, tp, memory_order_relaxed);\n}\n```\n\n```c\n/* ── enqueue ─────────────────────────────────────────────── */\nvoid queue_enqueue(queue_t *q, void *data) {\n    node_t *nd = node_new(data);\n\n    for (;;) {\n        /*  1  Load tail with ACQUIRE so we see the latest next pointer. */\n        tagged_ptr_t tail = atomic_load_explicit(&q->tail,\n                                                  memory_order_acquire);\n        /*  2  Load tail->next with ACQUIRE for the same reason. */\n        node_t *next = atomic_load_explicit(&tail.ptr->next,\n                                             memory_order_acquire);\n\n        /* Re-read tail to check consistency. */\n        tagged_ptr_t tail2 = atomic_load_explicit(&q->tail,\n                                                   memory_order_relaxed);\n        if (tail.ptr != tail2.ptr || tail.tag != tail2.tag)\n            continue;\n\n        if (next == NULL) {\n            /*  3  Try to link the new node.\n             *     RELEASE: guarantees nd->data is visible to any\n             *     thread that later acquires this pointer.           */\n            if (atomic_compare_exchange_weak_explicit(\n                    &tail.ptr->next,\n                    &next, nd,\n                    memory_order_release,   /* success */\n                    memory_order_relaxed))  /* failure */\n            {\n                /*  4  Swing tail forward (best-effort, others help). */\n                tagged_ptr_t want = { nd, tail.tag + 1 };\n                atomic_compare_exchange_strong_explicit(\n                    &q->tail, &tail, want,\n                    memory_order_release,\n                    memory_order_relaxed);\n                return;\n            }\n        } else {\n            /*  Tail is lagging — help advance it, then retry. */\n            tagged_ptr_t want = { next, tail.tag + 1 };\n            atomic_compare_exchange_strong_explicit(\n                &q->tail, &tail, want,\n                memory_order_release,\n                memory_order_relaxed);\n        }\n    }\n}\n```\n\n```c\n/* ── dequeue ─────────────────────────────────────────────── */\nbool queue_dequeue(queue_t *q, void **out) {\n    for (;;) {\n        /*  1  ACQUIRE head — pairs with the RELEASE in enqueue\n         *     so we see the fully-constructed node.              */\n        tagged_ptr_t head = atomic_load_explicit(&q->head,\n                                                  memory_order_acquire);\n        tagged_ptr_t tail = atomic_load_explicit(&q->tail,\n                                                  memory_order_acquire);\n        /*  2  ACQUIRE next — we're about to read next->data. */\n        node_t *next = atomic_load_explicit(&head.ptr->next,\n                                             memory_order_acquire);\n\n        /* Consistency check. */\n        tagged_ptr_t head2 = atomic_load_explicit(&q->head,\n                                                   memory_order_relaxed);\n        if (head.ptr != head2.ptr || head.tag != head2.tag)\n            continue;\n\n        if (next == NULL)\n            return false;                       /* queue empty */\n\n        if (head.ptr == tail.ptr) {\n            /* Tail lagging — help it, then retry. */\n            tagged_ptr_t want = { next, tail.tag + 1 };\n            atomic_compare_exchange_strong_explicit(\n                &q->tail, &tail, want,\n                memory_order_release,\n                memory_order_relaxed);\n            continue;\n        }\n\n        /* Read value before CAS; another dequeue could free next. */\n        void *val = next->data;\n\n        /*  3  Swing head forward.\n         *     ACQ_REL: acquire to see data, release so a\n         *     future reclaimer sees our read is done.          */\n        tagged_ptr_t want = { next, head.tag + 1 };\n        if (atomic_compare_exchange_weak_explicit(\n                &q->head, &head, want,\n                memory_order_acq_rel,\n                memory_order_relaxed))\n        {\n            *out = val;\n            free(head.ptr);   /* retire old sentinel */\n            return true;\n        }\n    }\n}\n```\n\nMemory ordering rationale, in short:\n\n- `acquire` on loads of `head`, `tail`, and `next` — these form the \"read side\" of the publish pattern. They guarantee that once we see a pointer, we also see everything the publishing thread stored into that node (its `data` field, its `next` being NULL, etc.).\n\n- `release` on the CAS that links a new node (`tail->next = nd`) — this is the \"publish\" point. It guarantees all prior stores (particularly `nd->data` and `nd->next = NULL`) are visible to any thread that later does an acquire-load of that pointer.\n\n- `acq_rel` on the head-swing CAS in dequeue — acquire because we're consuming the node's data, release because we're retiring the old sentinel and a safe-memory-reclamation scheme (hazard pointers, epoch-based, etc.) may need to observe that this thread is done with the node.\n\n- `relaxed` on all CAS failure paths — a failed CAS means we retry the loop anyway, so no ordering is needed.\n\nThe tagged counter in `tagged_ptr_t` prevents ABA: even if a pointer value is recycled, the monotonically increasing tag makes the old `(ptr, tag)` pair unmatchable. On 64-bit systems you'd typically pack both into a 128-bit struct and use a double-width CAS (`__atomic_compare_exchange_16` / `cmpxchg16b`), or steal bits from the pointer if your allocator guarantees alignment.\n\nOne thing this code doesn't solve is safe memory reclamation — the `free(head.ptr)` in dequeue is only safe if no other thread is still reading that node. In production you'd pair this with hazard pointers or an epoch-based scheme (RCU-style). The queue logic itself is correct regardless of which reclamation strategy you plug in."
+        },
+        {
+          "role": "user",
+          "content": "Implement the enqueue operation with proper memory barriers. Handle the ABA problem."
+        }
+      ],
+      "stream": false,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "access-control-allow-origin": "*",
+      "access-control-expose-headers": "*",
+      "cache-control": "no-cache",
+      "content-length": "17189",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 05:38:38 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=31536000",
+      "vary": "Accept-Encoding",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.12.1",
+      "x-oneapi-request-id": "202604080537275027853068268d9d6XqywWuo1",
+      "x-quota-snapshot-chat": "ent=-1&ov=0.0&ovPerm=false&rem=100.0&rst=2026-05-01T00%3A00%3A00Z",
+      "x-quota-snapshot-completions": "ent=-1&ov=0.0&ovPerm=false&rem=100.0&rst=2026-05-01T00%3A00%3A00Z",
+      "x-quota-snapshot-premium_interactions": "ent=300&ov=0.0&ovPerm=false&rem=25.6&rst=2026-05-01T00%3A00%3A00Z",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": true,
+      "thinking_length": 253,
+      "thinking_preview": "The user wants me to dive deeper into the enqueue operation with proper memory barriers and ABA handling. Let me provide a more detailed, production-quality implementation with extensive commentary on",
+      "has_content": true,
+      "content_length": 13835,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 2597,
+        "completion_tokens": 4096,
+        "total_tokens": 6693,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_bdrk_017JPpNRdMfUPLp21DwVLFS6",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775626718,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "Let me give you a deeply annotated, production-grade enqueue with a proper double-width CAS for ABA prevention and explicit reasoning for every single barrier.\n\n```c\n/*\n * ── Platform & ABA Infrastructure ───────────────────────────────────\n *\n * The ABA problem:\n *   Thread A reads tail = {ptr=X, ...}, gets preempted.\n *   Thread B dequeues X, frees it.  Allocator reuses address X for a new node.\n *   Thread A wakes up, does CAS(&tail, X, ...) — succeeds spuriously\n *   because the pointer matches, even though it's a *different* object.\n *\n * Solution: pair every pointer with a monotonic tag (generation counter).\n *   CAS compares the full (ptr, tag) pair atomically.\n *   Even if the address is recycled, the tag will differ.\n *\n * On x86-64 this requires CMPXCHG16B (128-bit CAS).\n * On AArch64 it requires LDXP/STXP (load/store-exclusive pair).\n */\n\n#include <stdatomic.h>\n#include <stdint.h>\n#include <stdalign.h>\n#include <stdlib.h>\n#include <stdbool.h>\n#include <string.h>\n\n/* ── Tagged pointer: 128 bits on 64-bit platforms ──────────────────── */\n\ntypedef struct node node_t;\n\n/*\n * Must be naturally aligned to 16 bytes so the compiler can emit\n * a single CMPXCHG16B / LDXP+STXP instead of a lock.\n */\ntypedef struct {\n    node_t   *ptr;\n    uint64_t  tag;          /* monotonic ABA counter */\n} __attribute__((aligned(16))) tagged_ptr_t;\n\n_Static_assert(sizeof(tagged_ptr_t) == 16,\n               \"tagged_ptr_t must be 16 bytes for double-width CAS\");\n\ntypedef _Atomic(tagged_ptr_t) atomic_tagged_ptr;\n\n/* ── Node ──────────────────────────────────────────────────────────── */\n\nstruct node {\n    void              *data;\n    atomic_tagged_ptr  next;   /* tagged to prevent ABA on the next ptr too */\n};\n\n/* ── Queue ─────────────────────────────────────────────────────────── */\n\ntypedef struct {\n    atomic_tagged_ptr  head  __attribute__((aligned(64)));   /* own cache line */\n    atomic_tagged_ptr  tail  __attribute__((aligned(64)));   /* own cache line */\n} queue_t;\n\n/* ── Helpers ───────────────────────────────────────────────────────── */\n\nstatic inline tagged_ptr_t make_tp(node_t *p, uint64_t t) {\n    return (tagged_ptr_t){ .ptr = p, .tag = t };\n}\n\nstatic inline bool tp_eq(tagged_ptr_t a, tagged_ptr_t b) {\n    return a.ptr == b.ptr && a.tag == b.tag;\n}\n\nstatic node_t *node_alloc(void *data) {\n    /*\n     * aligned_alloc guarantees 16-byte alignment for the embedded\n     * atomic_tagged_ptr (next).  In production, use a slab allocator\n     * or free-list so malloc contention doesn't dominate.\n     */\n    node_t *n = aligned_alloc(alignof(node_t), sizeof(node_t));\n    if (!n) abort();\n    n->data = data;\n\n    /*\n     * RELAXED store into next: this node is thread-private right now.\n     * No other thread can see it until we publish it via a RELEASE CAS.\n     * The RELEASE on that CAS will push this store out to all observers.\n     */\n    tagged_ptr_t null_tp = make_tp(NULL, 0);\n    atomic_store_explicit(&n->next, null_tp, memory_order_relaxed);\n    return n;\n}\n\nvoid queue_init(queue_t *q) {\n    node_t *sentinel = node_alloc(NULL);\n    tagged_ptr_t tp  = make_tp(sentinel, 0);\n    atomic_store_explicit(&q->head, tp, memory_order_relaxed);\n    atomic_store_explicit(&q->tail, tp, memory_order_relaxed);\n    /*\n     * No fence needed: the caller is responsible for publishing\n     * the queue pointer to other threads with appropriate ordering\n     * (e.g., pthread_create provides a full barrier).\n     */\n}\n```\n\n```c\n/* ══════════════════════════════════════════════════════════════════════\n *  ENQUEUE — step-by-step with memory ordering proof\n * ══════════════════════════════════════════════════════════════════════\n *\n *  Invariants maintained:\n *    1. tail always points to the last or second-to-last node.\n *    2. Every node reachable from head has a fully-initialised data field.\n *    3. The last node's next.ptr is NULL.\n *\n *  Linearisation point:\n *    The successful CAS on tail->next (step 3) is the linearisation\n *    point — after it, the new node is reachable by any dequeuer.\n *\n *  Overview of one iteration:\n *\n *    ┌──────────┐     ┌──────────┐           ┌──────────┐\n *    │ sentinel │────▶│  node A  │────▶ NULL  │  new_nd  │ (private)\n *    └──────────┘     └──────────┘           └──────────┘\n *          ▲                ▲\n *        head             tail\n *\n *    After successful CAS on tail->next:\n *\n *    ┌──────────┐     ┌──────────┐     ┌──────────┐\n *    │ sentinel │────▶│  node A  │────▶│  new_nd  │────▶ NULL\n *    └──────────┘     └──────────┘     └──────────┘\n *          ▲                ▲\n *        head             tail  (lagging — will be fixed)\n *\n *    After swing CAS on q->tail:\n *\n *    ┌──────────┐     ┌──────────┐     ┌──────────┐\n *    │ sentinel │────▶│  node A  │────▶│  new_nd  │────▶ NULL\n *    └──────────┘     └──────────┘     └──────────┘\n *          ▲                                  ▲\n *        head                               tail\n */\n\nvoid queue_enqueue(queue_t *q, void *data)\n{\n    node_t *new_nd = node_alloc(data);\n\n    for (;;) {\n\n        /* ─── Step 1: snapshot tail ────────────────────────────────\n         *\n         *  Memory order: ACQUIRE\n         *\n         *  Why: We are about to dereference tail.ptr->next.\n         *       The ACQUIRE guarantees that all stores performed by\n         *       the thread that last wrote q->tail (via a RELEASE CAS)\n         *       are visible to us.  In particular:\n         *\n         *         • tail.ptr->next was initialised (to NULL) by its\n         *           creator with a relaxed store, then published with\n         *           a release CAS.  Our acquire load sees that NULL.\n         *\n         *         • If another enqueuer already linked a new node onto\n         *           tail.ptr->next (via a release CAS), our acquire\n         *           load of tail gives us a consistent starting point\n         *           to then load ->next and see that link.\n         *\n         *  The tag field is loaded atomically along with the pointer\n         *  (128-bit atomic load), preventing ABA on tail itself.\n         */\n        tagged_ptr_t tail = atomic_load_explicit(&q->tail,\n                                                  memory_order_acquire);\n\n        /* ─── Step 2: read tail->next ──────────────────────────────\n         *\n         *  Memory order: ACQUIRE\n         *\n         *  Why: If next.ptr != NULL, we will dereference it (to help\n         *       swing tail forward).  The acquire ensures we see the\n         *       node it points to in a consistent state.\n         *\n         *  ABA on next: The tagged_ptr_t prevents the scenario where\n         *       next.ptr is freed and reallocated to the same address\n         *       between our load and a subsequent CAS on it.\n         */\n        tagged_ptr_t next = atomic_load_explicit(&tail.ptr->next,\n                                                  memory_order_acquire);\n\n        /* ─── Step 2b: consistency check ───────────────────────────\n         *\n         *  Re-read tail to make sure it hasn't changed between step 1\n         *  and step 2.  If it did, our 'next' is meaningless — retry.\n         *\n         *  Memory order: RELAXED\n         *\n         *  Why: This is purely a staleness/consistency check.\n         *       We don't dereference tail2; we only compare it to our\n         *       earlier snapshot.  No ordering is needed.\n         */\n        tagged_ptr_t tail_check = atomic_load_explicit(&q->tail,\n                                                        memory_order_relaxed);\n        if (!tp_eq(tail, tail_check))\n            continue;           /* tail moved under us, retry */\n\n\n        if (next.ptr == NULL) {\n\n            /* ─── Step 3: try to link the new node ─────────────────\n             *\n             *  CAS(&tail->next, expected=<NULL,tag>, desired=<new_nd,tag+1>)\n             *\n             *  *** This is the LINEARISATION POINT of enqueue. ***\n             *\n             *  Success memory order: RELEASE\n             *\n             *  Why RELEASE and not SEQ_CST?\n             *\n             *    The release pairs with the acquire loads in dequeue\n             *    (when it loads ->next).  The pairing guarantees:\n             *\n             *      (a) new_nd->data  is visible to the dequeuer.\n             *         (We wrote it in node_alloc with a plain store.\n             *          The RELEASE CAS \"pushes\" that store out.)\n             *\n             *      (b) new_nd->next = {NULL,0} is visible.\n             *         (Written as relaxed in node_alloc; pushed by\n             *          the same release.)\n             *\n             *    We do NOT need sequential consistency because:\n             *      • There is no total-order requirement between\n             *        independent enqueue operations.\n             *      • Correctness only requires pairwise\n             *        release/acquire synchronisation.\n             *\n             *  Failure memory order: RELAXED\n             *\n             *  Why: On failure, another thread linked a node first.\n             *       We'll loop back, re-load tail (acquire), and\n             *       get fresh data.  No ordering needed on the\n             *       failure path itself.\n             *\n             *  ABA prevention:\n             *    We compare the full 128-bit (ptr, tag).  Even if\n             *    the node at tail.ptr was freed and the address\n             *    reused, the tag won't match — CAS fails, we retry.\n             */\n            tagged_ptr_t desired = make_tp(new_nd, next.tag + 1);\n\n            if (atomic_compare_exchange_weak_explicit(\n                    &tail.ptr->next,\n                    &next,              /* expected (updated on failure) */\n                    desired,\n                    memory_order_release,   /* ← success */\n                    memory_order_relaxed))  /* ← failure */\n            {\n                /* ─── Step 4: swing tail to the new node ───────────\n                 *\n                 *  This is a BEST-EFFORT operation.  If it fails,\n                 *  it means another thread (enqueuer or dequeuer)\n                 *  already advanced tail past us — that's fine.\n                 *\n                 *  Memory order: RELEASE\n                 *\n                 *  Why: A subsequent enqueue or dequeue will load\n                 *       q->tail with ACQUIRE.  The release here\n                 *       guarantees they see the fully-linked list\n                 *       including our new node and its data.\n                 *\n                 *  We use _strong here (not _weak) because:\n                 *    • We only attempt this once; there's no retry\n                 *      loop.  A spurious failure from _weak would\n                 *      leave tail lagging, degrading performance\n                 *      (though not correctness).\n                 */\n                tagged_ptr_t new_tail = make_tp(new_nd, tail.tag + 1);\n\n                atomic_compare_exchange_strong_explicit(\n                    &q->tail,\n                    &tail,          /* expected */\n                    new_tail,\n                    memory_order_release,   /* ← success */\n                    memory_order_relaxed);  /* ← failure (someone else did it) */\n\n                return;  /* Done! */\n            }\n            /* CAS failed → another enqueuer won the race.\n             * Loop back: step 1 will re-acquire tail. */\n\n        } else {\n\n            /* ─── Step 3-alt: tail is lagging, help advance it ─────\n             *\n             *  Another enqueue linked a node but hasn't swung tail yet\n             *  (or was preempted between step 3 and step 4).\n             *  We cooperatively advance tail so the queue makes progress\n             *  even if that thread is stalled.  This is what makes the\n             *  algorithm LOCK-FREE (not just obstruction-free).\n             *\n             *  Memory order: RELEASE  (same reasoning as step 4)\n             *\n             *  ABA: The tag increment ensures we don't accidentally\n             *       regress tail to an old node that happens to sit\n             *       at the same address.\n             */\n            tagged_ptr_t advanced = make_tp(next.ptr, tail.tag + 1);\n\n            atomic_compare_exchange_strong_explicit(\n                &q->tail,\n                &tail,\n                advanced,\n                memory_order_release,\n                memory_order_relaxed);\n\n            /* Whether this succeeded or not, retry from the top. */\n        }\n    }\n}\n```\n\n## Summary: every barrier justified\n\n| Location | Order | Justification |\n|---|---|---|\n| Load `q->tail` (step 1) | **acquire** | Must see `tail.ptr->next` and the node's data as written by the publisher |\n| Load `tail->next` (step 2) | **acquire** | If non-NULL, we'll access `next.ptr`; must see its fields |\n| Re-load `q->tail` (step 2b) | **relaxed** | Only comparing values, not dereferencing anything new |\n| CAS `tail->next` success (step 3) | **release** | Publishes `new_nd->data` and `new_nd->next` to future acquirers |\n| CAS `tail->next` failure | **relaxed** | We retry; the next loop iteration re-acquires |\n| CAS `q->tail` success (step 4) | **release** | Publishes the new tail position to future acquirers |\n| CAS `q->tail` failure | **relaxed** | Another thread advanced tail; no action needed |\n| CAS `q->tail` in helping path | **release** | Same as step 4 |\n| `node_alloc`: store `next` | **relaxed** | Node is thread-private; published later by a release CAS |\n\n## ABA walkthrough\n\n```\nTime ──────────────────────────────────────────────────────────────►\n\nThread A                            Thread B\n────────                            ────────\nload tail = {ptr=0xAA, tag=5}\n                                    dequeue node at 0xAA, free it\n                                ",
+            "reasoning_content": "The user wants me to dive deeper into the enqueue operation with proper memory barriers and ABA handling. Let me provide a more detailed, production-quality implementation with extensive commentary on every memory ordering decision and the ABA solution."
+          },
+          "finish_reason": "length"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 2597,
+        "completion_tokens": 4096,
+        "total_tokens": 6693,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

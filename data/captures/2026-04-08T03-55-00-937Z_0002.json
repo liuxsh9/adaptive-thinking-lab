@@ -1,0 +1,135 @@
+{
+  "id": "2026-04-08T03-55-00-937Z_0002",
+  "timestamp": "2026-04-08T03:55:13.696Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "183",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 183,
+    "model": "claude-opus-4-6",
+    "stream": false,
+    "message_count": 1,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 51,
+        "content_preview": "What is 127 * 43? Show your step-by-step reasoning.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is 127 * 43? Show your step-by-step reasoning."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=86400",
+      "cache-control": "no-cache",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "9e8e55856a2f917b-EWR",
+      "content-length": "724",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 03:55:13 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=47304000; includeSubDomains",
+      "via": "1.1 Caddy",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408035501309221101F4dK5JVo",
+      "x-powered-by": "Express",
+      "x-xss-protection": "1; mode=block",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 114,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 1981,
+        "completion_tokens": 39,
+        "total_tokens": 2020,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_d4f00efe38934b6ca8a066a389ad54b1",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775620513,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "127 × 43 — let's break it down:\n\n1. 127 × 40 = 5,080\n2. 127 × 3 = 381\n3. 5,080 + 381 = 5,461\n\nThe answer is 5,461."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1981,
+        "completion_tokens": 39,
+        "total_tokens": 2020,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

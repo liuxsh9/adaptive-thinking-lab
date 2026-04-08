@@ -1,0 +1,72 @@
+{
+  "model_variants": {
+    "claude-opus-4-6": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "claude-opus-4-6-thinking": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "turn": 3,
+        "has_reasoning": true,
+        "reasoning_length": 3000
+      }
+    ],
+    "claude-opus-4-6-high": [
+      {
+        "turn": 1,
+        "has_reasoning": true,
+        "reasoning_length": 2121
+      },
+      {
+        "turn": 2,
+        "has_reasoning": true,
+        "reasoning_length": 12535
+      },
+      {
+        "turn": 3,
+        "has_reasoning": true,
+        "reasoning_length": 1570
+      }
+    ],
+    "claude-opus-4-6-max": [
+      {
+        "turn": 1,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "turn": 2,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "turn": 3,
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ]
+  }
+}

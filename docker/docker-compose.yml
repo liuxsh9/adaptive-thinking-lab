@@ -1,0 +1,21 @@
+services:
+  distill-test:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: distill-test
+    environment:
+      - ANTHROPIC_API_KEY=${API_KEY:?Set API_KEY env var}
+      # Point Claude Code at our intercept proxy on the host
+      - ANTHROPIC_BASE_URL=http://host.docker.internal:4010
+      # Disable adaptive thinking to force reasoning every turn
+      - CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING=1
+      # No proxy needed for the API provider
+      - no_proxy=host.docker.internal,1.95.77.23
+    volumes:
+      - ../data:/workspace/data
+      - ../tests:/workspace/tests
+    stdin_open: true
+    tty: true
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

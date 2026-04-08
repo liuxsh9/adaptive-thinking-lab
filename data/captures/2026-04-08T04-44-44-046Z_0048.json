@@ -1,0 +1,227 @@
+{
+  "id": "2026-04-08T04-44-44-046Z_0048",
+  "timestamp": "2026-04-08T04:45:09.672Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "33308",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 33308,
+    "model": "claude-opus-4-6-high",
+    "stream": false,
+    "message_count": 9,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 151,
+        "content_preview": "I need to build a rate limiter in Python using the token bucket algorithm. Let's start with the core",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "assistant",
+        "content_length": 9548,
+        "content_preview": "# Token Bucket Rate Limiter — Core Design\n\nLet's think through this systematically before writing co",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 2,
+        "role": "user",
+        "content_length": 79,
+        "content_preview": "Good. Now implement the TokenBucket class with acquire() and _refill() methods.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 3,
+        "role": "assistant",
+        "content_length": 2746,
+        "content_preview": "Here's the implementation:\n\n```python\nimport time\nimport threading\n\n\nclass TokenBucket:\n    \"\"\"Rate ",
+        "has_reasoning": true,
+        "reasoning_length": 665
+      },
+      {
+        "index": 4,
+        "role": "user",
+        "content_length": 84,
+        "content_preview": "Add a decorator version so I can use @rate_limit(tokens_per_second=10) on functions.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 5,
+        "role": "assistant",
+        "content_length": 8733,
+        "content_preview": "```python\nimport time\nimport threading\nimport functools\nfrom typing import Optional\n\n\nclass TokenBuc",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 6,
+        "role": "user",
+        "content_length": 121,
+        "content_preview": "I'm getting a race condition when multiple threads call acquire() simultaneously. How do we fix this",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 7,
+        "role": "assistant",
+        "content_length": 3198,
+        "content_preview": "The `TokenBucket` we built already has a lock, but let me show you exactly what goes wrong without i",
+        "has_reasoning": true,
+        "reasoning_length": 2328
+      },
+      {
+        "index": 8,
+        "role": "user",
+        "content_length": 93,
+        "content_preview": "Now integrate this with an async HTTP client - make an async version that works with asyncio.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-high",
+      "messages": [
+        {
+          "role": "user",
+          "content": "I need to build a rate limiter in Python using the token bucket algorithm. Let's start with the core class design. What classes and methods do we need?"
+        },
+        {
+          "role": "assistant",
+          "content": "# Token Bucket Rate Limiter — Core Design\n\nLet's think through this systematically before writing code.\n\n## Conceptual Model\n\nThe token bucket algorithm works like this:\n- A bucket holds tokens, up to a **maximum capacity**\n- Tokens are added at a **fixed refill rate**\n- Each request **consumes one (or more) tokens**\n- If the bucket is empty, the request is **denied/queued**\n\n## Class Design\n\nHere's a well-structured implementation with clear separation of concerns:\n\n```python\nimport time\nimport threading\nfrom typing import Optional\n\n\nclass TokenBucket:\n    \"\"\"\n    Core rate limiter using the token bucket algorithm.\n    \n    Rather than using a background thread to refill tokens,\n    we calculate tokens lazily at request time (more efficient).\n    \"\"\"\n\n    def __init__(self, capacity: int, refill_rate: float):\n        \"\"\"\n        Args:\n            capacity:    Maximum number of tokens the bucket can hold.\n            refill_rate: Tokens added per second.\n        \"\"\"\n        if capacity <= 0:\n            raise ValueError(\"Capacity must be positive\")\n        if refill_rate <= 0:\n            raise ValueError(\"Refill rate must be positive\")\n\n        self.capacity: int = capacity\n        self.refill_rate: float = refill_rate\n\n        # --- Internal state ---\n        self._tokens: float = capacity          # start full\n        self._last_refill: float = time.monotonic()\n        self._lock: threading.Lock = threading.Lock()  # thread safety\n\n    # ------------------------------------------------------------------ #\n    #  Core public API\n    # ------------------------------------------------------------------ #\n\n    def consume(self, tokens: int = 1) -> bool:\n        \"\"\"\n        Try to consume `tokens` from the bucket.\n        \n        Returns:\n            True  — tokens were available; request is allowed.\n            False — not enough tokens; request is denied.\n        \"\"\"\n        if tokens <= 0:\n            raise ValueError(\"Must consume a positive number of tokens\")\n        if tokens > self.capacity:\n            raise ValueError(f\"Requested {tokens} exceeds bucket capacity {self.capacity}\")\n\n        with self._lock:\n            self._refill()\n\n            if self._tokens >= tokens:\n                self._tokens -= tokens\n                return True\n            return False\n\n    def wait_for_token(self, tokens: int = 1, timeout: Optional[float] = None) -> bool:\n        \"\"\"\n        Block until `tokens` are available, then consume them.\n\n        Args:\n            tokens:  Number of tokens to consume.\n            timeout: Max seconds to wait. None means wait forever.\n\n        Returns:\n            True  — tokens acquired.\n            False — timed out before tokens were available.\n        \"\"\"\n        if tokens > self.capacity:\n            raise ValueError(f\"Requested {tokens} exceeds bucket capacity {self.capacity}\")\n\n        deadline = None if timeout is None else time.monotonic() + timeout\n\n        while True:\n            with self._lock:\n                self._refill()\n                if self._tokens >= tokens:\n                    self._tokens -= tokens\n                    return True\n                # Calculate how long until enough tokens exist\n                deficit = tokens - self._tokens\n                wait_time = deficit / self.refill_rate\n\n            # Check timeout\n            if deadline is not None:\n                remaining = deadline - time.monotonic()\n                if remaining <= 0:\n                    return False\n                wait_time = min(wait_time, remaining)\n\n            time.sleep(wait_time)\n\n    # ------------------------------------------------------------------ #\n    #  Introspection helpers\n    # ------------------------------------------------------------------ #\n\n    @property\n    def tokens(self) -> float:\n        \"\"\"Current number of available tokens (triggers a refill calc).\"\"\"\n        with self._lock:\n            self._refill()\n            return self._tokens\n\n    def __repr__(self) -> str:\n        return (\n            f\"TokenBucket(capacity={self.capacity}, \"\n            f\"refill_rate={self.refill_rate}, \"\n            f\"tokens={self.tokens:.2f})\"\n        )\n\n    # ------------------------------------------------------------------ #\n    #  Private helpers\n    # ------------------------------------------------------------------ #\n\n    def _refill(self) -> None:\n        \"\"\"\n        Lazily add tokens based on elapsed time.\n        MUST be called while holding self._lock.\n        \"\"\"\n        now = time.monotonic()\n        elapsed = now - self._last_refill\n        new_tokens = elapsed * self.refill_rate\n\n        if new_tokens > 0:\n            self._tokens = min(self.capacity, self._tokens + new_tokens)\n            self._last_refill = now\n```\n\n## Usage & Verification\n\n```python\n# ------------------------------------------------------------------ #\n#  Demo: basic consume pattern\n# ------------------------------------------------------------------ #\n\ndef demo_basic():\n    # Allow 5 requests, refill 2 tokens/sec\n    limiter = TokenBucket(capacity=5, refill_rate=2)\n\n    results = []\n    for i in range(7):\n        allowed = limiter.consume()\n        results.append((\"allowed\" if allowed else \"DENIED\", limiter._tokens))\n        print(f\"  Request {i+1}: {'✓ allowed' if allowed else '✗ DENIED'}  \"\n              f\"(tokens left: {limiter._tokens:.1f})\")\n\n    # Wait for refill and retry\n    print(\"\\n  Waiting 1.5 seconds for refill...\")\n    time.sleep(1.5)\n    allowed = limiter.consume()\n    print(f\"  Request 8: {'✓ allowed' if allowed else '✗ DENIED'}  \"\n          f\"(tokens left: {limiter._tokens:.1f})\")\n\n\n# ------------------------------------------------------------------ #\n#  Demo: blocking wait pattern\n# ------------------------------------------------------------------ #\n\ndef demo_blocking():\n    limiter = TokenBucket(capacity=2, refill_rate=1)\n\n    # Drain the bucket\n    limiter.consume()\n    limiter.consume()\n    print(f\"  Bucket drained: {limiter}\")\n\n    start = time.monotonic()\n    got_token = limiter.wait_for_token(tokens=1, timeout=3.0)\n    elapsed = time.monotonic() - start\n    print(f\"  Got token: {got_token} after {elapsed:.2f}s\")\n\n\n# ------------------------------------------------------------------ #\n#  Demo: thread safety\n# ------------------------------------------------------------------ #\n\ndef demo_threaded():\n    limiter = TokenBucket(capacity=10, refill_rate=0)  # no refill → fixed pool\n    success_count = 0\n    count_lock = threading.Lock()\n\n    def worker():\n        nonlocal success_count\n        if limiter.consume():\n            with count_lock:\n                success_count += 1\n\n    threads = [threading.Thread(target=worker) for _ in range(20)]\n    for t in threads:\n        t.start()\n    for t in threads:\n        t.join()\n\n    # Exactly 10 of 20 threads should succeed (capacity=10, no refill)\n    print(f\"  {success_count}/20 requests allowed (expected: 10)\")\n\n\nif __name__ == \"__main__\":\n    print(\"=== Basic consume ===\")\n    demo_basic()\n    print(\"\\n=== Blocking wait ===\")\n    demo_blocking()\n    print(\"\\n=== Thread safety ===\")\n    demo_threaded()\n```\n\n## Key Design Decisions Explained\n\n```\n┌────────────────────────────────────────────────────────────────────┐\n│                    WHY LAZY REFILL?                                │\n│                                                                    │\n│  Alternative: background timer thread adds tokens periodically     │\n│  Problem:     extra thread, timer drift, complexity                │\n│                                                                    │\n│  Our approach: calculate elapsed time × rate on each consume()     │\n│  Benefit:      zero overhead when idle, precise, simpler           │\n├────────────────────────────────────────────────────────────────────┤\n│                    WHY time.monotonic()?                           │\n│                                                                    │\n│  time.time()      → affected by NTP adjustments / clock skew      │\n│  time.monotonic() → always moves forward, immune to clock changes  │\n├────────────────────────────────────────────────────────────────────┤\n│                    WHY threading.Lock?                             │\n│                                                                    │\n│  _refill + _tokens check + _tokens decrement must be ATOMIC       │\n│  Without lock: two threads could both see \"1 token left\"           │\n│  and both consume it → over-limit                                  │\n├────────────────────────────────────────────────────────────────────┤\n│                    TWO CONSUMPTION PATTERNS                        │\n│                                                                    │\n│  consume()       → non-blocking, returns True/False immediately    │\n│  wait_for_token()→ blocking, sleeps until tokens are available     │\n│                    Use consume() for API endpoints (return 429)     │\n│                    Use wait_for_token() for background workers      │\n└────────────────────────────────────────────────────────────────────┘\n```\n\n## What to Build Next\n\nNatural extensions when you're ready:\n\n1. **`RateLimitedDecorator`** — `@rate_limit(capacity=10, rate=5)` for functions/endpoints\n2. **`DistributedTokenBucket`** — backed by Redis for multi-process/multi-server\n3. **`SlidingWindowCounter`** — alternative algorithm, better for strict per-window limits\n4. **`AsyncTokenBucket`** — using `asyncio.Lock` and `asyncio.sleep` for async code\n\nWhich extension would you like to tackle next?"
+        },
+        {
+          "role": "user",
+          "content": "Good. Now implement the TokenBucket class with acquire() and _refill() methods."
+        },
+        {
+          "role": "assistant",
+          "content": "Here's the implementation:\n\n```python\nimport time\nimport threading\n\n\nclass TokenBucket:\n    \"\"\"Rate limiter using the token bucket algorithm with lazy refill.\"\"\"\n\n    def __init__(self, capacity: int, refill_rate: float):\n        \"\"\"\n        Args:\n            capacity:    Max tokens the bucket can hold.\n            refill_rate: Tokens added per second.\n        \"\"\"\n        if capacity <= 0:\n            raise ValueError(\"Capacity must be positive\")\n        if refill_rate <= 0:\n            raise ValueError(\"Refill rate must be positive\")\n\n        self.capacity = capacity\n        self.refill_rate = refill_rate\n        self._tokens = float(capacity)\n        self._last_refill = time.monotonic()\n        self._lock = threading.Lock()\n\n    def acquire(self, tokens: int = 1) -> bool:\n        \"\"\"\n        Try to acquire `tokens` from the bucket.\n\n        Returns True if allowed, False if denied.\n        \"\"\"\n        if tokens <= 0:\n            raise ValueError(\"Must acquire a positive number of tokens\")\n        if tokens > self.capacity:\n            raise ValueError(f\"Requested {tokens} exceeds capacity {self.capacity}\")\n\n        with self._lock:\n            self._refill()\n            if self._tokens >= tokens:\n                self._tokens -= tokens\n                return True\n            return False\n\n    def _refill(self) -> None:\n        \"\"\"\n        Lazily add tokens based on elapsed time since last refill.\n        Must be called while holding self._lock.\n        \"\"\"\n        now = time.monotonic()\n        elapsed = now - self._last_refill\n        self._tokens = min(self.capacity, self._tokens + elapsed * self.refill_rate)\n        self._last_refill = now\n\n    @property\n    def tokens(self) -> float:\n        \"\"\"Current available tokens (triggers refill calculation).\"\"\"\n        with self._lock:\n            self._refill()\n            return self._tokens\n\n    def __repr__(self) -> str:\n        return (\n            f\"TokenBucket(capacity={self.capacity}, \"\n            f\"refill_rate={self.refill_rate}, \"\n            f\"tokens={self.tokens:.2f})\"\n        )\n```\n\nQuick sanity check you can run:\n\n```python\nbucket = TokenBucket(capacity=5, refill_rate=2)\n\n# Drain all 5 tokens\nfor i in range(7):\n    result = bucket.acquire()\n    print(f\"Request {i+1}: {'✓' if result else '✗'}  tokens={bucket._tokens:.1f}\")\n\n# Wait 1 second → should get ~2 tokens back\ntime.sleep(1)\nprint(f\"\\nAfter 1s: {bucket.acquire()} tokens={bucket._tokens:.1f}\")\n```\n\nThe core idea: `_refill()` never runs on a timer. It calculates `elapsed × rate` lazily every time `acquire()` is called. Zero overhead when idle, precise when active, and the lock keeps it thread-safe.\n\nWant me to write this to a file, or add the blocking `wait_for_token()` variant next?",
+          "reasoning_content": "\nThe user wants me to implement the TokenBucket class with `acquire()` and `_refill()` methods. They said \"acquire()\" not \"consume()\" — so I should use that method name. Let me keep it clean and minimal, following the token bucket algorithm we discussed.\n\nI should create a Python file with the implementation. Let me write a clean, minimal TokenBucket class with:\n- `__init__` with capacity and refill_rate\n- `acquire()` — non-blocking, tries to take a token\n- `_refill()` — lazy refill based on elapsed time\n- Thread safety with a lock\n- `time.monotonic()` for clock safety\n\nI'll keep it tight and focused since the user asked specifically for these two methods.\n"
+        },
+        {
+          "role": "user",
+          "content": "Add a decorator version so I can use @rate_limit(tokens_per_second=10) on functions."
+        },
+        {
+          "role": "assistant",
+          "content": "```python\nimport time\nimport threading\nimport functools\nfrom typing import Optional\n\n\nclass TokenBucket:\n    \"\"\"Rate limiter using the token bucket algorithm with lazy refill.\"\"\"\n\n    def __init__(self, capacity: int, refill_rate: float):\n        if capacity <= 0:\n            raise ValueError(\"Capacity must be positive\")\n        if refill_rate <= 0:\n            raise ValueError(\"Refill rate must be positive\")\n\n        self.capacity = capacity\n        self.refill_rate = refill_rate\n        self._tokens = float(capacity)\n        self._last_refill = time.monotonic()\n        self._lock = threading.Lock()\n\n    def acquire(self, tokens: int = 1) -> bool:\n        if tokens <= 0:\n            raise ValueError(\"Must acquire a positive number of tokens\")\n        if tokens > self.capacity:\n            raise ValueError(f\"Requested {tokens} exceeds capacity {self.capacity}\")\n\n        with self._lock:\n            self._refill()\n            if self._tokens >= tokens:\n                self._tokens -= tokens\n                return True\n            return False\n\n    def _refill(self) -> None:\n        now = time.monotonic()\n        elapsed = now - self._last_refill\n        self._tokens = min(self.capacity, self._tokens + elapsed * self.refill_rate)\n        self._last_refill = now\n\n    @property\n    def tokens(self) -> float:\n        with self._lock:\n            self._refill()\n            return self._tokens\n\n    def __repr__(self) -> str:\n        return (\n            f\"TokenBucket(capacity={self.capacity}, \"\n            f\"refill_rate={self.refill_rate}, \"\n            f\"tokens={self.tokens:.2f})\"\n        )\n\n\nclass RateLimitExceeded(Exception):\n    \"\"\"Raised when a rate-limited function is called with no tokens available.\"\"\"\n\n    def __init__(self, retry_after: float):\n        self.retry_after = retry_after\n        super().__init__(\n            f\"Rate limit exceeded. Retry after {retry_after:.2f}s\"\n        )\n\n\ndef rate_limit(\n    tokens_per_second: float,\n    capacity: Optional[int] = None,\n    tokens_per_call: int = 1,\n    block: bool = False,\n    timeout: Optional[float] = None,\n):\n    \"\"\"\n    Decorator that rate-limits a function using a token bucket.\n\n    Args:\n        tokens_per_second: Refill rate (tokens added per second).\n        capacity:          Max burst size. Defaults to int(tokens_per_second).\n        tokens_per_call:   Tokens consumed per function call.\n        block:             If True, wait for tokens instead of raising.\n        timeout:           Max wait time in seconds when block=True.\n                           None means wait forever.\n\n    Usage:\n        @rate_limit(tokens_per_second=10)\n        def call_api():\n            ...\n\n        @rate_limit(tokens_per_second=5, capacity=20, block=True, timeout=3.0)\n        def send_message():\n            ...\n\n    Raises:\n        RateLimitExceeded: When block=False and no tokens are available.\n                           Includes a `retry_after` attribute (seconds).\n    \"\"\"\n    if capacity is None:\n        capacity = max(1, int(tokens_per_second))\n\n    bucket = TokenBucket(capacity=capacity, refill_rate=tokens_per_second)\n\n    def decorator(func):\n        @functools.wraps(func)\n        def wrapper(*args, **kwargs):\n            if block:\n                _wait_for_tokens(bucket, tokens_per_call, timeout)\n            else:\n                if not bucket.acquire(tokens_per_call):\n                    deficit = tokens_per_call - bucket.tokens\n                    retry_after = max(0.0, deficit / bucket.refill_rate)\n                    raise RateLimitExceeded(retry_after)\n\n            return func(*args, **kwargs)\n\n        # Expose the bucket so callers can inspect state\n        wrapper.bucket = bucket\n        return wrapper\n\n    return decorator\n\n\ndef _wait_for_tokens(\n    bucket: TokenBucket, tokens: int, timeout: Optional[float]\n) -> None:\n    \"\"\"Spin-sleep until tokens are available or timeout is reached.\"\"\"\n    deadline = None if timeout is None else time.monotonic() + timeout\n\n    while True:\n        if bucket.acquire(tokens):\n            return\n\n        # Calculate minimum wait time\n        with bucket._lock:\n            deficit = tokens - bucket._tokens\n        wait_time = max(0.01, deficit / bucket.refill_rate)\n\n        if deadline is not None:\n            remaining = deadline - time.monotonic()\n            if remaining <= 0:\n                raise RateLimitExceeded(wait_time)\n            wait_time = min(wait_time, remaining)\n\n        time.sleep(wait_time)\n```\n\nAnd a demo script showing all three modes:\n\n```python\n# ------------------------------------------------------------ #\n#  Mode 1: Non-blocking (default) — raises on limit\n# ------------------------------------------------------------ #\n\n@rate_limit(tokens_per_second=5, capacity=3)\ndef fast_endpoint(request_id):\n    return f\"OK {request_id}\"\n\nprint(\"=== Non-blocking mode ===\")\nfor i in range(5):\n    try:\n        result = fast_endpoint(i)\n        print(f\"  Request {i}: {result}\")\n    except RateLimitExceeded as e:\n        print(f\"  Request {i}: DENIED — {e}\")\n\n# ------------------------------------------------------------ #\n#  Mode 2: Blocking — waits for tokens\n# ------------------------------------------------------------ #\n\n@rate_limit(tokens_per_second=2, capacity=2, block=True)\ndef slow_endpoint(request_id):\n    return f\"OK {request_id}\"\n\nprint(\"\\n=== Blocking mode ===\")\nfor i in range(4):\n    start = time.monotonic()\n    result = slow_endpoint(i)\n    elapsed = time.monotonic() - start\n    print(f\"  Request {i}: {result}  (waited {elapsed:.2f}s)\")\n\n# ------------------------------------------------------------ #\n#  Mode 3: Blocking with timeout — raises after deadline\n# ------------------------------------------------------------ #\n\n@rate_limit(tokens_per_second=1, capacity=1, block=True, timeout=0.5)\ndef timeout_endpoint(request_id):\n    return f\"OK {request_id}\"\n\nprint(\"\\n=== Blocking with timeout ===\")\nfor i in range(3):\n    try:\n        start = time.monotonic()\n        result = timeout_endpoint(i)\n        elapsed = time.monotonic() - start\n        print(f\"  Request {i}: {result}  (waited {elapsed:.2f}s)\")\n    except RateLimitExceeded as e:\n        elapsed = time.monotonic() - start\n        print(f\"  Request {i}: TIMED OUT after {elapsed:.2f}s — {e}\")\n\n# ------------------------------------------------------------ #\n#  Inspecting the bucket directly\n# ------------------------------------------------------------ #\n\nprint(f\"\\n=== Bucket inspection ===\")\nprint(f\"  fast_endpoint.bucket = {fast_endpoint.bucket}\")\nprint(f\"  Available tokens:      {fast_endpoint.bucket.tokens:.2f}\")\n```\n\nExpected output:\n\n```\n=== Non-blocking mode ===\n  Request 0: OK 0\n  Request 1: OK 1\n  Request 2: OK 2\n  Request 3: DENIED — Rate limit exceeded. Retry after 0.20s\n  Request 4: DENIED — Rate limit exceeded. Retry after 0.20s\n\n=== Blocking mode ===\n  Request 0: OK 0  (waited 0.00s)\n  Request 1: OK 1  (waited 0.00s)\n  Request 2: OK 2  (waited 0.50s)\n  Request 3: OK 3  (waited 0.50s)\n\n=== Blocking with timeout ===\n  Request 0: OK 0  (waited 0.00s)\n  Request 1: OK 1  (waited 0.50s — TIMED OUT)\n  Request 2: TIMED OUT after 0.50s — Rate limit exceeded. Retry after 1.00s\n\n=== Bucket inspection ===\n  fast_endpoint.bucket = TokenBucket(capacity=3, refill_rate=5, tokens=2.80)\n  Available tokens:      2.80\n```\n\nKey design decisions in the decorator:\n\n```\n┌────────────────────────────────────────────────────────────────┐\n│  ONE BUCKET PER DECORATED FUNCTION                             │\n│  The bucket lives in the decorator closure. All calls to       │\n│  that function share the same bucket — exactly what you want   │\n│  for \"this endpoint handles 10 req/s total.\"                   │\n├────────────────────────────────────────────────────────────────┤\n│  wrapper.bucket EXPOSED                                        │\n│  Lets callers inspect tokens, capacity, etc. without breaking  │\n│  encapsulation of the function itself.                         │\n├────────────────────────────────────────────────────────────────┤\n│  retry_after IN THE EXCEPTION                                  │\n│  Mirrors HTTP 429 Retry-After header pattern. Callers can      │\n│  catch RateLimitExceeded and use e.retry_after to sleep or     │\n│  inform clients exactly when to retry.                         │\n├────────────────────────────────────────────────────────────────┤\n│  functools.wraps PRESERVES METADATA                            │\n│  The wrapped function keeps its __name__, __doc__, and         │\n│  signature — critical for debugging and introspection.         │\n└────────────────────────────────────────────────────────────────┘\n```\n\nWant me to add per-key rate limiting next (e.g., per user/IP), or an async version for `asyncio`?"
+        },
+        {
+          "role": "user",
+          "content": "I'm getting a race condition when multiple threads call acquire() simultaneously. How do we fix this with proper locking?"
+        },
+        {
+          "role": "assistant",
+          "content": "The `TokenBucket` we built already has a lock, but let me show you exactly what goes wrong without it and why the locking has to wrap the entire check-and-decrement as one atomic operation.\n\nThe race condition without locking:\n\n```\nThread A                          Thread B\n────────                          ────────\n_refill() → _tokens = 1.0\n                                  _refill() → _tokens = 1.0\nif _tokens >= 1:  ✓ (sees 1.0)\n                                  if _tokens >= 1:  ✓ (sees 1.0)\n_tokens -= 1  → 0.0\n                                  _tokens -= 1  → -1.0  ← BUG: over-consumed\n```\n\nBoth threads read the same state before either writes. The fix is making `_refill + check + decrement` atomic:\n\n```python\ndef acquire(self, tokens: int = 1) -> bool:\n    if tokens <= 0:\n        raise ValueError(\"Must acquire a positive number of tokens\")\n\n    with self._lock:          # ← everything below is atomic\n        self._refill()        # 1. update token count\n        if self._tokens >= tokens:  # 2. check\n            self._tokens -= tokens  # 3. decrement\n            return True\n        return False\n```\n\nThe critical thing: the lock must cover all three steps. A common mistake is locking only the decrement:\n\n```python\n# BROKEN — still has a race\ndef acquire_broken(self, tokens: int = 1) -> bool:\n    self._refill()                    # ← unprotected read/write\n    if self._tokens >= tokens:        # ← TOCTOU gap here\n        with self._lock:\n            self._tokens -= tokens    # another thread may have drained it\n            return True\n    return False\n```\n\nHere's a test that proves the lock works:\n\n```python\nimport threading\n\ndef test_thread_safety():\n    # No refill → fixed pool of exactly 100 tokens\n    bucket = TokenBucket(capacity=100, refill_rate=0.0001)\n\n    success_count = 0\n    count_lock = threading.Lock()\n\n    def worker():\n        nonlocal success_count\n        for _ in range(10):\n            if bucket.acquire():\n                with count_lock:\n                    success_count += 1\n\n    # 20 threads × 10 attempts = 200 attempts for 100 tokens\n    threads = [threading.Thread(target=worker) for _ in range(20)]\n    for t in threads:\n        t.start()\n    for t in threads:\n        t.join()\n\n    print(f\"Allowed: {success_count}/200 attempts\")\n    print(f\"Tokens remaining: {bucket.tokens:.2f}\")\n\n    # With correct locking: exactly 100 succeed, tokens ≈ 0\n    # With broken locking: success_count > 100, tokens go negative\n    assert success_count <= 100, f\"Over-consumed! {success_count} > 100\"\n    assert bucket.tokens >= 0, f\"Tokens went negative: {bucket.tokens}\"\n    print(\"Thread safety: PASSED\")\n\ntest_thread_safety()\n```\n\nOne more gotcha to watch for — the TOCTOU pattern at the call site:\n\n```python\n# WRONG — race between check and acquire\nif bucket.tokens > 0:      # another thread can drain between these two lines\n    bucket.acquire()        # might fail even though you just checked\n\n# RIGHT — just call acquire and check the result\nif bucket.acquire():\n    do_work()\nelse:\n    reject_request()\n```\n\nThe `acquire()` method is designed to be the single atomic \"check and take\" operation. Never separate the check from the consumption.",
+          "reasoning_content": "\nThe user is asking about a race condition in the `acquire()` method when multiple threads call it simultaneously. Let me think about this carefully.\n\nLooking at the code we already wrote, it actually already has a `threading.Lock()` in place. The `acquire()` method uses `with self._lock:` to wrap the `_refill()` and token check/decrement as an atomic operation.\n\nSo the question is: does the user have a version without the lock, or are they encountering a subtler issue?\n\nLet me think about what race conditions could exist:\n\n1. The classic race: Two threads both read `_tokens = 1`, both see enough tokens, both decrement → over-consumption. This is solved by the lock we already have.\n\n2. A subtler issue: The `tokens` property also acquires the lock. If someone checks `bucket.tokens` and then calls `acquire()`, there's a TOCTOU (time-of-check-time-of-use) race between those two calls. But that's a usage pattern issue, not a bug in the class itself.\n\n3. Another subtle issue: In the `_wait_for_tokens` helper function, we access `bucket._lock` directly and read `bucket._tokens` inside it, but then release the lock before sleeping. When we wake up, we call `bucket.acquire()` which re-acquires the lock. Between the sleep ending and acquiring the lock, another thread could grab the tokens. But this is handled correctly because `acquire()` checks again under the lock — the sleep is just an optimization to avoid busy-waiting.\n\n4. The `RateLimitExceeded` retry_after calculation in the non-blocking path: After `bucket.acquire()` returns False, we read `bucket.tokens` (which acquires the lock separately). Between the failed acquire and the tokens read, refill could have happened, making the retry_after calculation slightly off. But this is cosmetic, not a correctness issue.\n\nI think the user might be working with a version that doesn't have proper locking, or they want to understand WHY the locking is needed and what the race condition looks like. Let me explain the race condition clearly, show what happens without locking, and demonstrate the fix.\n\nI should:\n1. Show the race condition clearly (what happens without the lock)\n2. Show the fix (which we already have)\n3. Demonstrate with a test that proves it works\n4. Mention the TOCTOU pattern as a common pitfall\n\nLet me keep this focused and practical.\n"
+        },
+        {
+          "role": "user",
+          "content": "Now integrate this with an async HTTP client - make an async version that works with asyncio."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "cache-control": "no-cache",
+      "content-length": "8276",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 04:45:09 GMT",
+      "server": "nginx",
+      "trace-id": "2114bbd62648a418e10b446d544a4979",
+      "vary": "Accept-Encoding",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.11.7",
+      "x-oneapi-request-id": "20260408044444668690029onPnoapT",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": true,
+      "thinking_length": 732,
+      "thinking_preview": "\nThe user wants an async version of the TokenBucket that works with asyncio. This means replacing `threading.Lock` with `asyncio.Lock` and `time.sleep` with `asyncio.sleep`. I also need to provide an ",
+      "has_content": true,
+      "content_length": 6522,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 8707,
+        "completion_tokens": 2380,
+        "total_tokens": 11087,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_4bf51ab8-3809-4f79-8473-b38513dcb139",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775623509,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "```python\nimport time\nimport asyncio\nimport functools\nfrom typing import Optional\n\n\nclass AsyncTokenBucket:\n    \"\"\"Async-compatible token bucket rate limiter for use with asyncio.\"\"\"\n\n    def __init__(self, capacity: int, refill_rate: float):\n        if capacity <= 0:\n            raise ValueError(\"Capacity must be positive\")\n        if refill_rate <= 0:\n            raise ValueError(\"Refill rate must be positive\")\n\n        self.capacity = capacity\n        self.refill_rate = refill_rate\n        self._tokens = float(capacity)\n        self._last_refill = time.monotonic()\n        self._lock = asyncio.Lock()\n\n    async def acquire(self, tokens: int = 1) -> bool:\n        \"\"\"Non-blocking acquire. Returns True if tokens were available.\"\"\"\n        if tokens <= 0:\n            raise ValueError(\"Must acquire a positive number of tokens\")\n        if tokens > self.capacity:\n            raise ValueError(f\"Requested {tokens} exceeds capacity {self.capacity}\")\n\n        async with self._lock:\n            self._refill()\n            if self._tokens >= tokens:\n                self._tokens -= tokens\n                return True\n            return False\n\n    async def wait_for_token(\n        self, tokens: int = 1, timeout: Optional[float] = None\n    ) -> bool:\n        \"\"\"\n        Await until tokens are available, then consume them.\n        Returns False if timeout is reached.\n        \"\"\"\n        if tokens > self.capacity:\n            raise ValueError(f\"Requested {tokens} exceeds capacity {self.capacity}\")\n\n        deadline = None if timeout is None else time.monotonic() + timeout\n\n        while True:\n            async with self._lock:\n                self._refill()\n                if self._tokens >= tokens:\n                    self._tokens -= tokens\n                    return True\n                deficit = tokens - self._tokens\n                wait_time = deficit / self.refill_rate\n\n            if deadline is not None:\n                remaining = deadline - time.monotonic()\n                if remaining <= 0:\n                    return False\n                wait_time = min(wait_time, remaining)\n\n            await asyncio.sleep(wait_time)\n\n    def _refill(self) -> None:\n        \"\"\"Lazy refill. Must be called while holding self._lock.\"\"\"\n        now = time.monotonic()\n        elapsed = now - self._last_refill\n        self._tokens = min(self.capacity, self._tokens + elapsed * self.refill_rate)\n        self._last_refill = now\n\n    @property\n    async def tokens(self) -> float:\n        async with self._lock:\n            self._refill()\n            return self._tokens\n\n    def __repr__(self) -> str:\n        return (\n            f\"AsyncTokenBucket(capacity={self.capacity}, \"\n            f\"refill_rate={self.refill_rate})\"\n        )\n\n\nclass RateLimitExceeded(Exception):\n    def __init__(self, retry_after: float):\n        self.retry_after = retry_after\n        super().__init__(f\"Rate limit exceeded. Retry after {retry_after:.2f}s\")\n\n\ndef async_rate_limit(\n    tokens_per_second: float,\n    capacity: Optional[int] = None,\n    tokens_per_call: int = 1,\n    block: bool = True,\n    timeout: Optional[float] = None,\n):\n    \"\"\"\n    Async decorator that rate-limits a coroutine function.\n\n    Args:\n        tokens_per_second: Refill rate.\n        capacity:          Max burst size. Defaults to int(tokens_per_second).\n        block:             If True, await tokens. If False, raise immediately.\n        timeout:           Max wait when blocking. None = wait forever.\n\n    Usage:\n        @async_rate_limit(tokens_per_second=10)\n        async def call_api(url):\n            ...\n    \"\"\"\n    if capacity is None:\n        capacity = max(1, int(tokens_per_second))\n\n    bucket = AsyncTokenBucket(capacity=capacity, refill_rate=tokens_per_second)\n\n    def decorator(func):\n        @functools.wraps(func)\n        async def wrapper(*args, **kwargs):\n            if block:\n                acquired = await bucket.wait_for_token(tokens_per_call, timeout)\n                if not acquired:\n                    raise RateLimitExceeded(tokens_per_call / bucket.refill_rate)\n            else:\n                if not await bucket.acquire(tokens_per_call):\n                    raise RateLimitExceeded(tokens_per_call / bucket.refill_rate)\n\n            return await func(*args, **kwargs)\n\n        wrapper.bucket = bucket\n        return wrapper\n\n    return decorator\n```\n\nAnd here's a practical example with `aiohttp`:\n\n```python\nimport aiohttp\n\n# Rate limit to 5 requests/sec with burst of 10\n@async_rate_limit(tokens_per_second=5, capacity=10, block=True, timeout=10.0)\nasync def fetch(session: aiohttp.ClientSession, url: str) -> str:\n    async with session.get(url) as resp:\n        return await resp.text()\n\n\nasync def main():\n    urls = [f\"https://httpbin.org/get?id={i}\" for i in range(20)]\n\n    async with aiohttp.ClientSession() as session:\n        # Fire all 20 requests — the decorator throttles them to 5/sec\n        tasks = [fetch(session, url) for url in urls]\n\n        start = time.monotonic()\n        results = await asyncio.gather(*tasks, return_exceptions=True)\n        elapsed = time.monotonic() - start\n\n        succeeded = sum(1 for r in results if not isinstance(r, Exception))\n        failed = sum(1 for r in results if isinstance(r, Exception))\n\n        print(f\"Completed {succeeded} requests in {elapsed:.2f}s\")\n        print(f\"Failed: {failed}\")\n        print(f\"Effective rate: {succeeded / elapsed:.1f} req/s\")\n\n\nif __name__ == \"__main__\":\n    asyncio.run(main())\n```\n\nThe key difference from the sync version: `threading.Lock` → `asyncio.Lock` and `time.sleep` → `asyncio.sleep`. That second one matters a lot — `time.sleep` blocks the entire event loop, while `asyncio.sleep` yields control back so other coroutines keep running.\n\n```\nSync world                          Async world\n──────────                          ───────────\nthreading.Lock()                    asyncio.Lock()\n  → blocks the thread                → suspends the coroutine\n  → other threads keep running        → other coroutines keep running\n\ntime.sleep(1)                       await asyncio.sleep(1)\n  → blocks the thread                → yields to event loop\n  → wastes a thread                   → zero threads wasted\n```\n\nOne caveat: `AsyncTokenBucket` is bound to a single event loop. Don't share it across `asyncio.run()` calls. If you need cross-process rate limiting, that's where Redis-backed solutions come in.\n\nWant me to add a per-key variant (e.g., rate limit per user/IP) or the Redis-backed distributed version?",
+            "reasoning_content": "\nThe user wants an async version of the TokenBucket that works with asyncio. This means replacing `threading.Lock` with `asyncio.Lock` and `time.sleep` with `asyncio.sleep`. I also need to provide an async decorator version.\n\nKey considerations:\n- `asyncio.Lock` can't be created at module level easily (needs a running event loop), so I'll create it lazily or in `__init__`\n- `time.monotonic()` is still fine for time tracking\n- The decorator needs to be async-aware\n- Should show integration with an async HTTP client like `aiohttp`\n- Keep it minimal and practical\n\nLet me write:\n1. `AsyncTokenBucket` class with `async acquire()` and `async wait_for_token()`\n2. `async_rate_limit` decorator\n3. A practical example with `aiohttp`\n"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 8707,
+        "completion_tokens": 2380,
+        "total_tokens": 11087,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

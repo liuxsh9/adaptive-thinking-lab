@@ -1,0 +1,160 @@
+{
+  "id": "2026-04-08T04-22-51-303Z_0030",
+  "timestamp": "2026-04-08T04:23:20.982Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "342",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 342,
+    "model": "claude-opus-4-6",
+    "stream": false,
+    "message_count": 3,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 66,
+        "content_preview": "Design a lock-free queue in C. Explain the algorithm step by step.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "assistant",
+        "content_length": 0,
+        "content_preview": "",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 2,
+        "role": "user",
+        "content_length": 73,
+        "content_preview": "Implement the enqueue and dequeue operations with proper memory ordering.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6",
+      "messages": [
+        {
+          "role": "user",
+          "content": "Design a lock-free queue in C. Explain the algorithm step by step."
+        },
+        {
+          "role": "assistant",
+          "content": ""
+        },
+        {
+          "role": "user",
+          "content": "Implement the enqueue and dequeue operations with proper memory ordering."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=86400",
+      "cache-control": "no-cache",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "9e8e7e4c9c994601-EWR",
+      "content-length": "6331",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 04:23:20 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=47304000; includeSubDomains",
+      "vary": "Accept-Encoding",
+      "via": "1.1 Caddy",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408042251585253145hduhR51p",
+      "x-powered-by": "Express",
+      "x-xss-protection": "1; mode=block",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 5140,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 993,
+        "completion_tokens": 1770,
+        "total_tokens": 2763,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_b7121155d9304e6aa76c0c4fe9775f2f",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775622200,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "\n\nHere's a lock-free queue implementation using C11 atomics with Michael & Scott's algorithm:\n\n```c\n#include <stdatomic.h>\n#include <stdlib.h>\n#include <stdbool.h>\n\ntypedef struct node {\n    void *data;\n    _Atomic(struct node *) next;\n} node_t;\n\ntypedef struct {\n    _Atomic(node_t *) head;\n    _Atomic(node_t *) tail;\n} queue_t;\n\nnode_t *node_new(void *data) {\n    node_t *n = malloc(sizeof(node_t));\n    if (!n) return NULL;\n    n->data = data;\n    atomic_store_explicit(&n->next, NULL, memory_order_relaxed);\n    return n;\n}\n\nqueue_t *queue_new(void) {\n    queue_t *q = malloc(sizeof(queue_t));\n    if (!q) return NULL;\n    node_t *sentinel = node_new(NULL);\n    if (!sentinel) { free(q); return NULL; }\n    atomic_store_explicit(&q->head, sentinel, memory_order_relaxed);\n    atomic_store_explicit(&q->tail, sentinel, memory_order_relaxed);\n    return q;\n}\n\n// ── Enqueue ──────────────────────────────────────────────\nbool enqueue(queue_t *q, void *data) {\n    node_t *new_node = node_new(data);\n    if (!new_node) return false;\n\n    node_t *tail;\n    node_t *next;\n\n    for (;;) {\n        // Step 1: Read current tail\n        tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n\n        // Step 2: Read tail's next pointer\n        next = atomic_load_explicit(&tail->next, memory_order_acquire);\n\n        // Step 3: Check tail is still consistent\n        if (tail != atomic_load_explicit(&q->tail, memory_order_relaxed))\n            continue;\n\n        if (next != NULL) {\n            // Step 4a: Tail is lagging — help advance it\n            atomic_compare_exchange_weak_explicit(\n                &q->tail, &tail, next,\n                memory_order_release, memory_order_relaxed);\n            continue;\n        }\n\n        // Step 4b: Try to link new node at the end\n        node_t *expected = NULL;\n        if (atomic_compare_exchange_weak_explicit(\n                &tail->next, &expected, new_node,\n                memory_order_release, memory_order_relaxed))\n            break; // linked successfully\n    }\n\n    // Step 5: Try to swing tail to the new node (best-effort)\n    atomic_compare_exchange_strong_explicit(\n        &q->tail, &tail, new_node,\n        memory_order_release, memory_order_relaxed);\n\n    return true;\n}\n\n// ── Dequeue ──────────────────────────────────────────────\nbool dequeue(queue_t *q, void **out) {\n    node_t *head;\n    node_t *tail;\n    node_t *next;\n\n    for (;;) {\n        // Step 1: Read current head\n        head = atomic_load_explicit(&q->head, memory_order_acquire);\n\n        // Step 2: Read current tail\n        tail = atomic_load_explicit(&q->tail, memory_order_acquire);\n\n        // Step 3: Read head's next (the actual first data node)\n        next = atomic_load_explicit(&head->next, memory_order_acquire);\n\n        // Step 4: Consistency check\n        if (head != atomic_load_explicit(&q->head, memory_order_relaxed))\n            continue;\n\n        if (next == NULL)\n            return false; // queue is empty\n\n        if (head == tail) {\n            // Step 5a: Tail is lagging — help advance it\n            atomic_compare_exchange_weak_explicit(\n                &q->tail, &tail, next,\n                memory_order_release, memory_order_relaxed);\n            continue;\n        }\n\n        // Step 5b: Read data before CAS (another thread could free next)\n        *out = next->data;\n\n        // Step 6: Try to swing head to the next node\n        if (atomic_compare_exchange_weak_explicit(\n                &q->head, &head, next,\n                memory_order_release, memory_order_relaxed))\n            break;\n    }\n\n    // Step 7: Free the old sentinel\n    free(head);\n    return true;\n}\n```\n\nThe algorithm step by step:\n\nEnqueue:\n1. Load `tail` and `tail->next` with `acquire` to see all prior writes.\n2. If `tail->next` is non-NULL, tail is stale — help swing it forward (cooperative advancement), then retry.\n3. CAS `tail->next` from NULL to the new node with `release` so the new node's data is visible to consumers.\n4. CAS `tail` forward. If this fails, another enqueuer or dequeuer will fix it — the queue stays consistent.\n\nDequeue:\n1. Load `head`, `tail`, and `head->next` with `acquire`.\n2. If `next` is NULL, the queue is empty.\n3. If `head == tail` but `next` is non-NULL, tail is lagging — help advance it, retry.\n4. Read the data from `next` *before* the CAS — once CAS succeeds, another thread could immediately dequeue and free that node.\n5. CAS `head` from the old sentinel to `next`. On success, `next` becomes the new sentinel and we free the old one.\n\nKey memory ordering rationale:\n- `acquire` on loads ensures we see the fully constructed node data written by the producer.\n- `release` on CAS stores ensures our writes (node data, next pointer) are visible to threads that later `acquire`-load the same pointer.\n- The consistency re-checks (re-reading `head`/`tail`) guard against ABA-like races where pointers changed between our reads.\n\nOne caveat: this implementation doesn't solve the ABA problem on `free(head)`. In production you'd pair this with hazard pointers, epoch-based reclamation, or tagged pointers to prevent use-after-free on concurrent dequeues."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 993,
+        "completion_tokens": 1770,
+        "total_tokens": 2763,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

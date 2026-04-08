@@ -1,0 +1,10 @@
+{
+  "name": "distill-intercept-proxy",
+  "version": "1.0.0",
+  "description": "Reverse proxy to capture full API traffic for Claude distillation analysis",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {}
+}

@@ -1,0 +1,148 @@
+{
+  "id": "2026-04-08T05-01-47-382Z_0004",
+  "timestamp": "2026-04-08T05:03:03.047Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "437",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 437,
+    "model": "claude-opus-4-6-thinking",
+    "stream": false,
+    "message_count": 2,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "system",
+        "content_length": 80,
+        "content_preview": "You are an expert systems programmer. Provide thorough, well-reasoned responses.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      },
+      {
+        "index": 1,
+        "role": "user",
+        "content_length": 179,
+        "content_preview": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analy",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-thinking",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are an expert systems programmer. Provide thorough, well-reasoned responses."
+        },
+        {
+          "role": "user",
+          "content": "Design a lock-free concurrent hash map in C++. What data structures and algorithms do we need? Analyze the trade-offs.\n\n[Please reason through this step-by-step before answering.]"
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "alt-svc": "h3=\":443\"; ma=86400",
+      "cache-control": "no-cache",
+      "cf-cache-status": "DYNAMIC",
+      "cf-ray": "9e8eb7551f2a917b-EWR",
+      "content-length": "18109",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 05:03:02 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=47304000; includeSubDomains",
+      "vary": "Accept-Encoding",
+      "via": "1.1 Caddy",
+      "x-accel-buffering": "no",
+      "x-content-type-options": "nosniff",
+      "x-frame-options": "DENY",
+      "x-new-api-version": "v0.0.0",
+      "x-oneapi-request-id": "20260408050147657627476vV7N3qbL",
+      "x-powered-by": "Express",
+      "x-xss-protection": "1; mode=block",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": false,
+      "thinking_length": 0,
+      "thinking_preview": "",
+      "has_content": true,
+      "content_length": 15446,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 1207,
+        "completion_tokens": 5313,
+        "total_tokens": 6520,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_36970c328330418887dbae4ed2c0fdfd",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775624582,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "\n\n<thinking>\nThe user wants a detailed design of a lock-free concurrent hash map in C++. Let me think through this carefully.\n</thinking>\n\n# Lock-Free Concurrent Hash Map in C++\n\nThis is a deep topic. Let me walk through the design space systematically.\n\n## Core Challenge\n\nA hash map has two fundamental operations — indexing into a bucket array, and traversing/mutating a structure within that bucket. Making both lock-free simultaneously is where the complexity lives.\n\n## The Split-Ordered List Approach (Shalev & Shavit)\n\nThis is the most well-known academically proven lock-free hash map design. The key insight: decouple the bucket array from the node storage.\n\n**Data structure:**\n\n```\n┌─────────────────────────────────────────────────┐\n│  Bucket Array (resizable via CAS)               │\n│  [0] [1] [2] [3] [4] [5] [6] [7] ...           │\n│   │   │   │   │   │   │   │   │                 │\n│   ▼   ▼   ▼   ▼   ▼   ▼   ▼   ▼                │\n│  ┌──────────────────────────────────────┐        │\n│  │  Single lock-free sorted linked list │        │\n│  │  (ordered by bit-reversed hash keys) │        │\n│  └──────────────────────────────────────┘        │\n└─────────────────────────────────────────────────┘\n```\n\nNodes are stored in one global lock-free linked list, sorted by the bit-reversal of their hash. Buckets are just pointers into this list. Resizing only adds new entry points — it never moves nodes.\n\n## Implementation\n\n```cpp\n#include <atomic>\n#include <functional>\n#include <cstdint>\n#include <optional>\n\n// ─── Memory reclamation: simplified hazard pointer scheme ───\n\ntemplate <typename T>\nclass HazardPointer {\n    static constexpr int MAX_HAZARD = 256;\n    struct HPRecord {\n        std::atomic<T*> ptr{nullptr};\n        std::atomic<bool> active{false};\n    };\n    static inline HPRecord records_[MAX_HAZARD];\n\npublic:\n    static T* protect(std::atomic<T*>& src, int slot) {\n        T* p;\n        do {\n            p = src.load(std::memory_order_acquire);\n            records_[slot].ptr.store(p, std::memory_order_release);\n        } while (src.load(std::memory_order_acquire) != p);\n        return p;\n    }\n\n    static void clear(int slot) {\n        records_[slot].ptr.store(nullptr, std::memory_order_release);\n    }\n\n    static bool is_hazardous(T* p) {\n        for (int i = 0; i < MAX_HAZARD; ++i) {\n            if (records_[i].ptr.load(std::memory_order_acquire) == p)\n                return true;\n        }\n        return false;\n    }\n};\n\n// ─── Bit reversal for split-ordering ───\n\ninline uint64_t reverse_bits(uint64_t k) {\n    k = ((k & 0x5555555555555555ULL) << 1)  | ((k >> 1)  & 0x5555555555555555ULL);\n    k = ((k & 0x3333333333333333ULL) << 2)  | ((k >> 2)  & 0x3333333333333333ULL);\n    k = ((k & 0x0F0F0F0F0F0F0F0FULL) << 4) | ((k >> 4)  & 0x0F0F0F0F0F0F0F0FULL);\n    k = ((k & 0x00FF00FF00FF00FFULL) << 8) | ((k >> 8)  & 0x00FF00FF00FF00FFULL);\n    k = ((k & 0x0000FFFF0000FFFFULL) << 16) | ((k >> 16) & 0x0000FFFF0000FFFFULL);\n    k = (k << 32) | (k >> 32);\n    return k;\n}\n\n// Sentinel keys have LSB = 0, regular keys have LSB = 1\ninline uint64_t make_sentinel_key(uint64_t bucket_idx) {\n    return reverse_bits(bucket_idx);       // LSB = 0 naturally for power-of-2 indices\n}\n\ninline uint64_t make_regular_key(uint64_t hash) {\n    return reverse_bits(hash) | 1ULL;      // set LSB to distinguish from sentinels\n}\n\n// ─── Node in the lock-free linked list ───\n\ntemplate <typename K, typename V>\nstruct alignas(64) Node {  // cache-line aligned\n    uint64_t                   split_order_key;\n    K                          key;\n    V                          value;\n    std::atomic<Node*>         next;  // low bit used as \"marked for deletion\"\n    bool                       is_sentinel;\n\n    Node(uint64_t sok, K k, V v, bool sentinel = false)\n        : split_order_key(sok), key(std::move(k)), value(std::move(v)),\n          next(nullptr), is_sentinel(sentinel) {}\n\n    // Sentinel node constructor\n    explicit Node(uint64_t sok)\n        : split_order_key(sok), key{}, value{}, next(nullptr), is_sentinel(true) {}\n};\n\n// ─── Marked pointer helpers (use low bit of pointer as \"logically deleted\" flag) ───\n\ntemplate <typename T>\nT* get_ptr(T* p) {\n    return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) & ~uintptr_t(1));\n}\n\ntemplate <typename T>\nbool is_marked(T* p) {\n    return (reinterpret_cast<uintptr_t>(p) & 1) != 0;\n}\n\ntemplate <typename T>\nT* make_marked(T* p) {\n    return reinterpret_cast<T*>(reinterpret_cast<uintptr_t>(p) | 1);\n}\n\n// ─── The Lock-Free Hash Map ───\n\ntemplate <typename K, typename V, typename Hash = std::hash<K>>\nclass LockFreeHashMap {\n    // Bucket array: array of atomic pointers to sentinel nodes\n    struct BucketArray {\n        std::atomic<Node<K,V>*>* buckets;\n        size_t                   capacity;  // always power of 2\n\n        explicit BucketArray(size_t cap) : capacity(cap) {\n            buckets = new std::atomic<Node<K,V>*>[cap];\n            for (size_t i = 0; i < cap; ++i)\n                buckets[i].store(nullptr, std::memory_order_relaxed);\n        }\n\n        ~BucketArray() { delete[] buckets; }\n    };\n\n    std::atomic<BucketArray*>  table_;\n    std::atomic<size_t>        size_;       // element count\n    Hash                       hasher_;\n\n    static constexpr double LOAD_FACTOR = 2.0;\n\n    // ─── Harris-style lock-free list operations ───\n\n    // Find: locates position in sorted list where split_order_key belongs.\n    // Returns true if exact key found. Sets prev, curr, next.\n    bool list_find(Node<K,V>* head, uint64_t sok, const K& key,\n                   std::atomic<Node<K,V>*>*& prev,\n                   Node<K,V>*& curr, Node<K,V>*& succ)\n    {\n    retry:\n        prev = &head->next;\n        curr = prev->load(std::memory_order_acquire);\n\n        while (true) {\n            if (get_ptr(curr) == nullptr) return false;\n            curr = get_ptr(curr);\n            succ = curr->next.load(std::memory_order_acquire);\n\n            // Physically remove marked nodes (help other deletions)\n            if (is_marked(succ)) {\n                Node<K,V>* unmarked_succ = get_ptr(succ);\n                if (!prev->compare_exchange_strong(curr, unmarked_succ,\n                        std::memory_order_release, std::memory_order_relaxed)) {\n                    goto retry;\n                }\n                // curr is now unlinked — defer reclamation via hazard pointers\n                curr = unmarked_succ;\n                continue;\n            }\n\n            if (curr->split_order_key > sok) return false;\n            if (curr->split_order_key == sok && !curr->is_sentinel && curr->key == key)\n                return true;\n\n            prev = &curr->next;\n            curr = succ;\n        }\n    }\n\n    // ─── Bucket initialization (lazy) ───\n\n    Node<K,V>* get_bucket_sentinel(size_t bucket_idx) {\n        BucketArray* t = table_.load(std::memory_order_acquire);\n        size_t cap = t->capacity;\n        bucket_idx = bucket_idx % cap;\n\n        Node<K,V>* sentinel = t->buckets[bucket_idx].load(std::memory_order_acquire);\n        if (sentinel != nullptr) return sentinel;\n\n        // Recursively ensure parent bucket exists\n        // Parent = bucket_idx with highest set bit cleared\n        size_t parent = bucket_idx;\n        if (parent != 0) {\n            // Clear the highest set bit\n            size_t msb = 1;\n            while (msb <= parent) msb <<= 1;\n            msb >>= 1;\n            parent ^= msb;\n        }\n\n        Node<K,V>* parent_sentinel = get_bucket_sentinel(parent);\n\n        // Create and insert sentinel node for this bucket\n        uint64_t sok = make_sentinel_key(bucket_idx);\n        auto* new_sentinel = new Node<K,V>(sok);\n\n        // Insert sentinel into the sorted list\n        std::atomic<Node<K,V>*>* prev;\n        Node<K,V>* curr;\n        Node<K,V>* succ;\n\n        while (true) {\n            if (list_find(parent_sentinel, sok, K{}, prev, curr, succ)) {\n                // Another thread already inserted it\n                delete new_sentinel;\n                sentinel = curr;\n                break;\n            }\n            new_sentinel->next.store(curr, std::memory_order_relaxed);\n            if (prev->compare_exchange_strong(curr, new_sentinel,\n                    std::memory_order_release, std::memory_order_relaxed)) {\n                sentinel = new_sentinel;\n                break;\n            }\n        }\n\n        // Publish to bucket array\n        Node<K,V>* expected = nullptr;\n        t->buckets[bucket_idx].compare_exchange_strong(expected, sentinel,\n            std::memory_order_release, std::memory_order_relaxed);\n\n        return t->buckets[bucket_idx].load(std::memory_order_acquire);\n    }\n\npublic:\n    explicit LockFreeHashMap(size_t initial_capacity = 16) : size_(0) {\n        // Round up to power of 2\n        size_t cap = 1;\n        while (cap < initial_capacity) cap <<= 1;\n\n        auto* arr = new BucketArray(cap);\n\n        // Initialize bucket 0's sentinel (the list head)\n        auto* head = new Node<K,V>(make_sentinel_key(0));\n        arr->buckets[0].store(head, std::memory_order_relaxed);\n\n        table_.store(arr, std::memory_order_release);\n    }\n\n    // ─── INSERT ───\n    bool insert(const K& key, const V& value) {\n        uint64_t hash = hasher_(key);\n        BucketArray* t = table_.load(std::memory_order_acquire);\n        size_t bucket_idx = hash % t->capacity;\n        uint64_t sok = make_regular_key(hash);\n\n        Node<K,V>* sentinel = get_bucket_sentinel(bucket_idx);\n        auto* node = new Node<K,V>(sok, key, value);\n\n        std::atomic<Node<K,V>*>* prev;\n        Node<K,V>* curr;\n        Node<K,V>* succ;\n\n        while (true) {\n            if (list_find(sentinel, sok, key, prev, curr, succ)) {\n                delete node;\n                return false;  // key already exists\n            }\n            node->next.store(curr, std::memory_order_relaxed);\n            if (prev->compare_exchange_strong(curr, node,\n                    std::memory_order_release, std::memory_order_relaxed)) {\n                size_.fetch_add(1, std::memory_order_relaxed);\n                // Trigger resize check (omitted for brevity — would\n                // double capacity and lazily initialize new sentinels)\n                return true;\n            }\n        }\n    }\n\n    // ─── FIND ───\n    std::optional<V> find(const K& key) {\n        uint64_t hash = hasher_(key);\n        BucketArray* t = table_.load(std::memory_order_acquire);\n        size_t bucket_idx = hash % t->capacity;\n        uint64_t sok = make_regular_key(hash);\n\n        Node<K,V>* sentinel = get_bucket_sentinel(bucket_idx);\n\n        std::atomic<Node<K,V>*>* prev;\n        Node<K,V>* curr;\n        Node<K,V>* succ;\n\n        if (list_find(sentinel, sok, key, prev, curr, succ)) {\n            return curr->value;\n        }\n        return std::nullopt;\n    }\n\n    // ─── ERASE ───\n    bool erase(const K& key) {\n        uint64_t hash = hasher_(key);\n        BucketArray* t = table_.load(std::memory_order_acquire);\n        size_t bucket_idx = hash % t->capacity;\n        uint64_t sok = make_regular_key(hash);\n\n        Node<K,V>* sentinel = get_bucket_sentinel(bucket_idx);\n\n        std::atomic<Node<K,V>*>* prev;\n        Node<K,V>* curr;\n        Node<K,V>* succ;\n\n        while (true) {\n            if (!list_find(sentinel, sok, key, prev, curr, succ)) {\n                return false;\n            }\n            // Logical delete: mark curr->next\n            Node<K,V>* unmarked = get_ptr(succ);\n            if (!curr->next.compare_exchange_strong(unmarked, make_marked(unmarked),\n                    std::memory_order_release, std::memory_order_relaxed)) {\n                continue;  // retry — someone else modified it\n            }\n            // Physical removal (best-effort; list_find also cleans up)\n            if (prev->compare_exchange_strong(curr, get_ptr(succ),\n                    std::memory_order_release, std::memory_order_relaxed)) {\n                // Defer delete via hazard pointers / epoch reclamation\n            }\n            size_.fetch_sub(1, std::memory_order_relaxed);\n            return true;\n        }\n    }\n\n    size_t size() const { return size_.load(std::memory_order_relaxed); }\n};\n```\n\n## Why Split-Ordered Lists Work\n\nThe critical insight is that when you resize a normal hash map, elements move between buckets. That's fundamentally incompatible with lock-freedom because a concurrent reader might be traversing the old bucket.\n\nSplit-ordering solves this: nodes never move. The bit-reversed ordering guarantees that when a bucket splits (capacity doubles), the elements that belong to the new bucket are already contiguous in the list. You just insert a new sentinel pointer.\n\n```\nCapacity 4:  bucket 0 sees keys hashing to 0, 4, 8, 12, ...\nCapacity 8:  bucket 0 sees 0, 8, 16, ...\n             bucket 4 sees 4, 12, 20, ...\n             ↑ these were already adjacent in the sorted list\n```\n\n## Trade-off Analysis\n\n| Dimension | Lock-Free HashMap | Lock-Based (e.g., striped locks) |\n|---|---|---|\n| Throughput (low contention) | Slightly worse — CAS loops + indirection overhead | Better — single atomic acquire/release |\n| Throughput (high contention) | Much better — no convoy effect | Degrades badly under contention |\n| Latency tail | Bounded — no thread can block others | Unbounded — priority inversion, preemption |\n| Memory overhead | Higher — hazard pointers, marked pointers, sentinel nodes per bucket | Lower — just a mutex per stripe |\n| Complexity | Very high — subtle ABA, memory ordering, reclamation | Moderate |\n| Resize behavior | Incremental, non-blocking (lazy sentinel init) | Typically stop-the-world or complex |\n\n## The Hard Problems\n\n**1. Memory reclamation** — This is the real beast. You can't `delete` a node right after unlinking it because another thread might be reading it. Options:\n\n- Hazard pointers (what I sketched above) — per-thread protected pointer list, O(N) scan to reclaim\n- Epoch-based reclamation (crossbeam-style) — simpler, but unbounded memory if a thread stalls\n- RCU — great for read-heavy workloads, Linux kernel uses this extensively\n\n**2. ABA problem** — A CAS on a pointer can succeed spuriously if a node is freed and a new node is allocated at the same address. Hazard pointers prevent this by deferring reclamation. Tagged pointers (version counter in unused bits) are another approach.\n\n**3. Memory ordering** — Every `load`/`store`/`CAS` needs the right memory order. Using `seq_cst` everywhere is correct but slow. The code above uses `acquire`/`release` pairs carefully — `release` on stores that publish new nodes, `acquire` on loads that read them.\n\n**4. Progress guarantees** — The Harris list `find` operation is lock-free (some thread always makes progress) but not wait-free (an individual thread could theoretically starve if it keeps getting preempted during CAS). True wait-free hash maps exist but are impractical.\n\n## When to Actually Use This\n\nHonestly? Most of the time you're better off with:\n\n- `std::shared_mutex` + `std::unordered_map` for read-heavy workloads\n- Striped locking (one mutex per N buckets) for balanced workloads\n- `concurrent_unordered_map` from Intel TBB for production use\n\nLock-free structures win when you need hard latency guarantees, when threads can be preempted at arbitrary points (real-time systems), or when contention is extremely high on hot keys. The implementation complexity and memory reclamation overhead make them a poor default choice."
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 1207,
+        "completion_tokens": 5313,
+        "total_tokens": 6520,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}

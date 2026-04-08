@@ -1,0 +1,134 @@
+{
+  "id": "2026-04-08T03-55-24-112Z_0003",
+  "timestamp": "2026-04-08T03:55:29.399Z",
+  "request": {
+    "method": "POST",
+    "url": "/chat/completions",
+    "headers": {
+      "accept-encoding": "identity",
+      "content-length": "192",
+      "host": "127.0.0.1:4010",
+      "user-agent": "Python-urllib/3.9",
+      "content-type": "application/json",
+      "authorization": "Bearer sk-REDACTED",
+      "connection": "close"
+    },
+    "body_length": 192,
+    "model": "claude-opus-4-6-thinking",
+    "stream": false,
+    "message_count": 1,
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "messages": [
+      {
+        "index": 0,
+        "role": "user",
+        "content_length": 51,
+        "content_preview": "What is 127 * 43? Show your step-by-step reasoning.",
+        "has_reasoning": false,
+        "reasoning_length": 0
+      }
+    ],
+    "full_body": {
+      "model": "claude-opus-4-6-thinking",
+      "messages": [
+        {
+          "role": "user",
+          "content": "What is 127 * 43? Show your step-by-step reasoning."
+        }
+      ],
+      "stream": false,
+      "temperature": 0.7,
+      "max_tokens": 4096
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "access-control-allow-origin": "*",
+      "access-control-expose-headers": "*",
+      "cache-control": "no-cache",
+      "content-length": "1105",
+      "content-type": "application/json",
+      "date": "Wed, 08 Apr 2026 03:55:29 GMT",
+      "server": "nginx",
+      "strict-transport-security": "max-age=31536000",
+      "vary": "Accept-Encoding",
+      "x-accel-buffering": "no",
+      "x-new-api-version": "v0.12.1",
+      "x-oneapi-request-id": "202604080355244925021998268d9d6rVzf41St",
+      "x-quota-snapshot-chat": "ent=-1&ov=0.0&ovPerm=false&rem=100.0&rst=2026-05-01T00%3A00%3A00Z",
+      "x-quota-snapshot-completions": "ent=-1&ov=0.0&ovPerm=false&rem=100.0&rst=2026-05-01T00%3A00%3A00Z",
+      "x-quota-snapshot-premium_interactions": "ent=300&ov=0.0&ovPerm=false&rem=26.6&rst=2026-05-01T00%3A00%3A00Z",
+      "connection": "close"
+    },
+    "streaming": false,
+    "analysis": {
+      "has_thinking": true,
+      "thinking_length": 104,
+      "thinking_preview": "127 * 43\n\nStep by step:\n\n127 * 43 = 127 * 40 + 127 * 3\n\n127 * 40 = 5080\n127 * 3 = 381\n\n5080 + 381 = 5461",
+      "has_content": true,
+      "content_length": 347,
+      "model": "claude-opus-4-6",
+      "usage": {
+        "prompt_tokens": 54,
+        "completion_tokens": 232,
+        "total_tokens": 286,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    },
+    "body": {
+      "id": "msg_bdrk_01NYxjVzWxvvT7vcmHT2uoHJ",
+      "model": "claude-opus-4-6",
+      "object": "chat.completion",
+      "created": 1775620529,
+      "choices": [
+        {
+          "index": 0,
+          "message": {
+            "role": "assistant",
+            "content": "# Multiplying 127 × 43\n\n## Breaking it down\n\nI'll use the distributive property to split this into simpler parts:\n\n**127 × 43 = 127 × 40 + 127 × 3**\n\n## Step 1: Calculate 127 × 40\n127 × 4 = 508\n508 × 10 = **5,080**\n\n## Step 2: Calculate 127 × 3\n127 × 3 = **381**\n\n## Step 3: Add the results\n5,080 + 381 = **5,461**\n\n## Answer: **127 × 43 = 5,461**",
+            "reasoning_content": "127 * 43\n\nStep by step:\n\n127 * 43 = 127 * 40 + 127 * 3\n\n127 * 40 = 5080\n127 * 3 = 381\n\n5080 + 381 = 5461"
+          },
+          "finish_reason": "stop"
+        }
+      ],
+      "usage": {
+        "prompt_tokens": 54,
+        "completion_tokens": 232,
+        "total_tokens": 286,
+        "prompt_tokens_details": {
+          "cached_tokens": 0,
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "image_tokens": 0
+        },
+        "completion_tokens_details": {
+          "text_tokens": 0,
+          "audio_tokens": 0,
+          "reasoning_tokens": 0
+        },
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "input_tokens_details": null,
+        "claude_cache_creation_5_m_tokens": 0,
+        "claude_cache_creation_1_h_tokens": 0
+      }
+    }
+  }
+}
