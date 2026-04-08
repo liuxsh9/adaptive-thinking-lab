@@ -61,5 +61,5 @@ distill-plan/
 - **Host**: macOS Darwin 25.2.0
 - **Container**: OrbStack Ubuntu VM (Claude Code 2.1.94)
 - **拦截代理**: Node.js, localhost:4010
-- **API Provider**: OpenAI-compatible (1.95.77.23:3000), Anthropic 格式兼容
+- **API Provider**: OpenAI-compatible, Anthropic 格式兼容 (通过环境变量 `API_URL` / `TARGET_HOST` 配置)
 - **可用模型**: claude-opus-4-6, -thinking, -high, -max, -medium

@@ -4,8 +4,8 @@ const fs = require("fs");
 const path = require("path");
 
 const LISTEN_PORT = 4010;
-const TARGET_HOST = "1.95.77.23";
-const TARGET_PORT = 3000;
+const TARGET_HOST = process.env.TARGET_HOST || "127.0.0.1";
+const TARGET_PORT = parseInt(process.env.TARGET_PORT || "3000");
 const TARGET_BASE = "/v1";
 const CAPTURES_DIR = path.join(__dirname, "..", "data", "captures");
 

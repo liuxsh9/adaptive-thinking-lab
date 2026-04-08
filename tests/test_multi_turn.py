@@ -24,7 +24,7 @@ import urllib.error
 
 # ---- Configuration ----
 
-API_URL = "http://1.95.77.23:3000/v1"
+API_URL = os.environ.get("API_URL", "http://127.0.0.1:3000/v1")
 PROXY_URL = "http://host.docker.internal:4010"  # When inside Docker
 HOST_PROXY_URL = "http://127.0.0.1:4010"  # When on host directly
 API_KEY = os.environ.get("API_KEY", "YOUR_API_KEY_HERE")

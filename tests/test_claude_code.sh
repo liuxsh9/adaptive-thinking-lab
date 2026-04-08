@@ -7,7 +7,7 @@ set -e
 
 export ANTHROPIC_BASE_URL="http://host.internal:4010"
 export ANTHROPIC_API_KEY="${API_KEY:?Set API_KEY env var}"
-export no_proxy=host.internal,1.95.77.23
+export no_proxy=host.internal
 
 RESULTS_DIR="/workspace/data/captures/claude_code_sessions"
 mkdir -p "$RESULTS_DIR"

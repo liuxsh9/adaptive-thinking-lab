@@ -11,7 +11,7 @@ services:
       # Disable adaptive thinking to force reasoning every turn
       - CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING=1
       # No proxy needed for the API provider
-      - no_proxy=host.docker.internal,1.95.77.23
+      - no_proxy=host.docker.internal
     volumes:
       - ../data:/workspace/data
       - ../tests:/workspace/tests

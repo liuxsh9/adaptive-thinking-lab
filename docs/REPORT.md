@@ -2,7 +2,7 @@
 
 > 实验日期: 2026-04-08
 > 环境: macOS + OrbStack Linux VM + 自建拦截代理
-> API Provider: OpenAI-compatible 中转 (1.95.77.23:3000)
+> API Provider: OpenAI-compatible 中转
 
 ## 一、实验目标
 
@@ -17,7 +17,7 @@ OrbStack Ubuntu VM (Claude Code)
   Intercept Proxy (host:4010)  ──→ 完整请求/响应 JSON 日志
         │
         ▼
-  API Provider (1.95.77.23:3000)
+  API Provider (your-provider:port)
 ```
 
 - **拦截代理**: Node.js 反向代理，支持 OpenAI + Anthropic 双格式，记录完整 thinking/reasoning 数据

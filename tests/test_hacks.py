@@ -245,7 +245,7 @@ if __name__ == "__main__":
                         choices=["inject", "embed", "drop", "variants", "all"])
     args = parser.parse_args()
 
-    base_url = HOST_PROXY_URL if args.proxy else "http://1.95.77.23:3000/v1"
+    base_url = HOST_PROXY_URL if args.proxy else API_URL
 
     all_results = {}
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
